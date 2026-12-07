@@ -36,7 +36,8 @@ export default async function handler(request, response) {
         code: String(error?.code ?? '').replace(/[^\w.-]/gu, '').slice(0, 16),
         // 진단용 모양 검사(값은 내보내지 않음)
         urlShape: /^https:\/\/[a-z0-9]{20}\.supabase\.co$/u.test(url),
-        keyShape: { secretPrefix: key.startsWith('sb_secret_'), len: key.length, plainAscii: /^[\x21-\x7e]+$/u.test(key) },
+        keyShape: { secretPrefix: key.startsWith('sb_secret_'), len: key.length, plainAscii: /^[\x21-\x7e]+$/u.test(key),
+          oddChars: [...key].filter(ch => !/[A-Za-z0-9_]/u.test(ch)).map(ch => ch.codePointAt(0).toString(16)).slice(0, 20) },
       });
       return;
     }
