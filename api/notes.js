@@ -28,12 +28,20 @@ export default async function handler(request, response) {
       .select('title, content')
       .order('id', { ascending: true });
     if (error || !Array.isArray(data)) {
-      // 오류 내용에 주소·키 조각이 섞일 수 있어 로그에 남기지 않는다.
-      response.status(502).json({ error: 'NOTES_STORE_UNAVAILABLE' });
+      // 오류 message에는 주소·키 조각이 섞일 수 있어 내보내지 않는다. 숫자 상태와 짧은 코드만 남긴다.
+      response.status(502).json({
+        error: 'NOTES_STORE_UNAVAILABLE',
+        status: Number(error?.status) || null,
+        code: String(error?.code ?? '').replace(/[^\w.-]/gu, '').slice(0, 16),
+      });
       return;
     }
     response.status(200).json({ sampleMarker: SAMPLE_MARKER, notes: data });
-  } catch {
-    response.status(502).json({ error: 'NOTES_STORE_UNAVAILABLE' });
+  } catch (caught) {
+    response.status(502).json({
+      error: 'NOTES_STORE_UNAVAILABLE',
+      status: null,
+      code: String(caught?.name ?? 'Error').replace(/[^\w.-]/gu, '').slice(0, 16),
+    });
   }
 }
