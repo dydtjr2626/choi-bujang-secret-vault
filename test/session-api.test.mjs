@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { handleCollection } from '../src/notes-api.mjs';
-import { createLoginLimiter, handleSession } from '../src/session-api.mjs';
+import { createLoginLimiters, handleSession } from '../src/session-api.mjs';
 import { ACCESS_COOKIE, REFRESH_COOKIE, bearerFrom } from '../src/session-cookie.mjs';
 
 // 가짜 Supabase Auth: 비밀번호 'right-password'만 통과, 토큰 'at-1'/'rt-1'만 유효.
@@ -36,7 +36,7 @@ const deps = (log) => ({ newAuthClient: fakeAuth(log) });
 
 test('5단계: 로그인 성공 시 토큰은 본문이 아니라 HttpOnly·Secure·SameSite=Strict 쿠키로만 내려간다', async () => {
   const result = await call(handleSession, { method: 'POST', headers: app,
-    body: { email: 'a@example.test', password: 'right-password' } }, deps(), createLoginLimiter());
+    body: { email: 'a@example.test', password: 'right-password' } }, deps(), createLoginLimiters());
   assert.equal(result.status, 200);
   assert.deepEqual(result.body, { email: 'a@example.test' });
   assert.ok(!JSON.stringify(result.body).includes('at-1'));
@@ -49,7 +49,7 @@ test('5단계: 로그인 성공 시 토큰은 본문이 아니라 HttpOnly·Secu
 });
 
 test('5단계: 틀린 비밀번호는 401, 같은 곳에서 5번 틀리면 429로 잠시 막는다', async () => {
-  const limiter = createLoginLimiter();
+  const limiter = createLoginLimiters();
   const wrong = () => call(handleSession, { method: 'POST', headers: { ...app, 'x-forwarded-for': '203.0.113.9' },
     body: { email: 'a@example.test', password: 'nope' } }, deps(), limiter);
   for (let i = 0; i < 5; i += 1) assert.equal((await wrong()).status, 401);
@@ -61,7 +61,7 @@ test('5단계: 틀린 비밀번호는 401, 같은 곳에서 5번 틀리면 429�
 test('5단계: 전용 머리글이 없거나 다른 사이트에서 온 요청은 403(CSRF 방어)', async () => {
   const body = { email: 'a@example.test', password: 'right-password' };
   for (const headers of [{}, { 'x-vault-request': '1', 'sec-fetch-site': 'cross-site' }]) {
-    const result = await call(handleSession, { method: 'POST', headers, body }, deps(), createLoginLimiter());
+    const result = await call(handleSession, { method: 'POST', headers, body }, deps(), createLoginLimiters());
     assert.equal(result.status, 403);
     assert.deepEqual(result.body, { error: 'CSRF_CHECK_FAILED' });
   }
@@ -100,4 +100,31 @@ test('5단계: 화면 코드에 Supabase 주소·공개 키·라이브러리가 
     const text = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /sb_publishable_|sb_secret_|supabase\.co|eyJhbGci|vendor\/supabase/iu, file);
   }
+});
+
+test('5단계: IP를 바꿔 가며 한 계정을 노려도 15분에 10번 틀리면 그 계정은 맞는 비밀번호로도 잠시 429', async () => {
+  const limiters = createLoginLimiters();
+  const attempt = (n, password) => call(handleSession, { method: 'POST',
+    headers: { ...app, 'x-forwarded-for': `198.51.100.${n}` },
+    body: { email: 'A@Example.test', password } }, deps(), limiters);
+  for (let i = 0; i < 10; i += 1) assert.equal((await attempt(i, 'nope')).status, 401);
+  const locked = await attempt(50, 'right-password');
+  assert.equal(locked.status, 429);
+  assert.equal(locked.headers['set-cookie'], undefined);
+  // 다른 계정은 영향을 받지 않는다.
+  const other = await call(handleSession, { method: 'POST', headers: { ...app, 'x-forwarded-for': '198.51.100.99' },
+    body: { email: 'b@example.test', password: 'right-password' } }, deps(), limiters);
+  assert.equal(other.status, 200);
+});
+
+test('5단계: 잠금은 시간이 지나면 풀린다', async () => {
+  let clock = 0;
+  const limiters = createLoginLimiters(() => clock);
+  const attempt = (n, password) => call(handleSession, { method: 'POST',
+    headers: { ...app, 'x-forwarded-for': `192.0.2.${n}` },
+    body: { email: 'a@example.test', password } }, deps(), limiters);
+  for (let i = 0; i < 10; i += 1) await attempt(i, 'nope');
+  assert.equal((await attempt(20, 'right-password')).status, 429);
+  clock += 15 * 60 * 1000 + 1;
+  assert.equal((await attempt(21, 'right-password')).status, 200);
 });

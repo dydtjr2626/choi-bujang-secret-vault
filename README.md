@@ -115,11 +115,11 @@
 - CSRF 방어: 쿠키로 인증하는 요청은 `X-Vault-Request: 1` 머리글이 있어야 하고, `Sec-Fetch-Site`가 다른 사이트이면 거부합니다(SameSite=Strict와 이중 방어). 심판·도구는 기존처럼 `Authorization: Bearer`를 씁니다.
 - 로그아웃은 쿠키를 지우고 Supabase에서 그 세션의 refresh 토큰을 무효화합니다. 로그인 확인(`GET /api/session`)은 Auth 서버에 직접 물어 끝난 세션을 거부하고, 접근 토큰이 만료됐으면 refresh 쿠키로 갱신합니다.
 - 메모 카드에 작성 시각(1분 넘게 지나 고쳤으면 수정 시각도)을 보여 줍니다. 시각은 DB가 기록한 `created_at`·`updated_at`이며 화면이 보낸 값은 쓰지 않습니다.
-- 로그인 실패 제한: 같은 곳에서 10분에 5번 틀리면 `429`(서버 인스턴스 안에서만 세는 최선 노력 제한, Supabase 자체 제한과 함께).
+- 로그인 실패 제한(두 겹): ① 같은 IP에서 10분에 5번 틀리면 `429`. ② IP를 바꿔 가며 한 계정을 노려도, 그 계정이 15분에 10번 틀리면 맞는 비밀번호로도 잠시 `429`(Supabase에 묻지도 않음). 계정 잠금은 남이 일부러 잠그는 피해를 줄이려고 너그럽게 두었고 시간이 지나면 저절로 풀립니다. 이메일은 메모리에도 해시로만 둡니다. 서버 인스턴스마다 따로 세는 최선 노력 제한이라, 인스턴스가 여럿 뜨거나 다시 시작되면 기록이 나뉘거나 사라집니다(Supabase Auth 자체 제한과 함께 씁니다).
 - 원본 자료 API: `aleph.config.json`의 `originalApiUrl` = `https://imjduvksenpgxoxvcwzj.supabase.co/rest/v1/notes`. `notes` 테이블은 RLS가 켜져 있고 `PUBLIC`·`anon`·`authenticated`에는 권한이 없어, 공개 키로 직접 읽거나 고치면 `401 permission denied`가 옵니다(2026-12-07 직접 요청으로 확인). 권한 확인·회수 SQL은 `local-sql/stage5-revoke.sql`(저장소 밖)에 있습니다.
 - 서버 함수의 로그인·소유자 검사(3·4단계)는 그대로입니다.
 - 자기 점검: `ALEPH_PUBLISHABLE_KEY=<공개 키> npm run bundle`이면 원본 직접 읽기·수정 요청을 실제로 보내 기록하고, 값이 없으면 "미실행"으로 남깁니다.
-- 시험: `node --test test/` 21건(로그인 쿠키 속성, 토큰이 본문에 없음, 실패 제한 429, CSRF 403, 토큰 갱신·로그아웃 무효화, 화면 파일에 키 없음).
+- 시험: `node --test test/` 23건(로그인 쿠키 속성, 토큰이 본문에 없음, IP·계정 기준 실패 제한 429와 시간 경과 뒤 해제, CSRF 403, 토큰 갱신·로그아웃 무효화, 화면 파일에 키 없음).
 - 공개 파일 점검(`npm run bundle`이 실제로 요청): `/`, `/app.js`, `/app.css`에서 서버 전용 키·공개 키·Supabase 주소를 찾습니다. `/aleph.json`의 `sampleMarker`는 시작 틀이 배포 확인용으로 넣는 값입니다.
 
 ## 다음 단계의 코딩 도구에 전달할 규칙

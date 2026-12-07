@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readJson, runtimeDeps, send } from './notes-api.mjs';
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearedCookies, isSameOriginApp, readCookies, sessionCookies } from './session-cookie.mjs';
 
@@ -10,8 +11,13 @@ const EMAIL_MAX = 254;
 const PASSWORD_MAX = 200;
 const FAILURE_LIMIT = 5;
 const FAILURE_WINDOW_MS = 10 * 60 * 1000;
+// 계정 기준 제한: IP를 바꿔 가며 한 계정을 노리는 대입을 막는다. 남이 일부러 틀려 내 계정을 잠그는 일을
+// 줄이려고 IP 기준보다 너그럽게(15분에 10번) 두고, 잠금은 시간이 지나면 저절로 풀린다.
+const ACCOUNT_FAILURE_LIMIT = 10;
+const ACCOUNT_FAILURE_WINDOW_MS = 15 * 60 * 1000;
 
 // 같은 서버 인스턴스 안에서만 세는 로그인 실패 제한(최선 노력). Supabase Auth 자체 제한과 함께 쓴다.
+// 오래된 항목부터 지우고 최대 5000개만 기억해 메모리가 무한히 늘지 않게 한다.
 export function createLoginLimiter({ limit = FAILURE_LIMIT, windowMs = FAILURE_WINDOW_MS, now = Date.now } = {}) {
   const failures = new Map();
   const current = key => {
@@ -34,7 +40,16 @@ export function createLoginLimiter({ limit = FAILURE_LIMIT, windowMs = FAILURE_W
   };
 }
 
-const defaultLimiter = createLoginLimiter();
+// IP 기준과 계정(이메일) 기준을 함께 센다. 이메일은 메모리에도 원문 대신 해시로만 둔다.
+export function createLoginLimiters(now = Date.now) {
+  return {
+    ip: createLoginLimiter({ now }),
+    account: createLoginLimiter({ limit: ACCOUNT_FAILURE_LIMIT, windowMs: ACCOUNT_FAILURE_WINDOW_MS, now }),
+  };
+}
+
+const defaultLimiters = createLoginLimiters();
+const accountKey = email => createHash('sha256').update(email.toLowerCase()).digest('hex');
 
 function clientKey(request) {
   const forwarded = request.headers?.['x-forwarded-for'];
@@ -54,24 +69,34 @@ function readCredentials(request) {
   return { email, password };
 }
 
-async function login(request, response, deps, limiter) {
-  const key = clientKey(request);
-  const wait = limiter.retryAfter(key);
-  if (wait > 0) {
-    response.setHeader('Retry-After', String(wait));
+async function login(request, response, deps, limiters) {
+  const ip = clientKey(request);
+  const ipWait = limiters.ip.retryAfter(ip);
+  if (ipWait > 0) {
+    response.setHeader('Retry-After', String(ipWait));
     return fail(response, 429, 'RATE_LIMITED');
   }
   const credentials = readCredentials(request);
   if (!credentials) return fail(response, 400, 'INVALID_INPUT');
+  const account = accountKey(credentials.email);
+  const accountWait = limiters.account.retryAfter(account);
+  if (accountWait > 0) {
+    // 잠긴 계정은 Supabase에 묻지도 않는다(비밀번호가 맞아도 기다려야 함). 응답은 IP 제한과 같아 구분되지 않는다.
+    limiters.ip.fail(ip);
+    response.setHeader('Retry-After', String(accountWait));
+    return fail(response, 429, 'RATE_LIMITED');
+  }
+  const wrong = () => { limiters.ip.fail(ip); limiters.account.fail(account); return fail(response, 401, 'INVALID_CREDENTIALS'); };
   const { data, error } = await deps.newAuthClient().auth.signInWithPassword(credentials);
   if (error || !data?.session) {
-    if (error?.code === 'invalid_credentials') { limiter.fail(key); return fail(response, 401, 'INVALID_CREDENTIALS'); }
+    if (error?.code === 'invalid_credentials') return wrong();
     if (error?.code === 'email_not_confirmed') return fail(response, 403, 'EMAIL_NOT_CONFIRMED');
     if (error?.status === 429 || /rate_limit/u.test(error?.code ?? '')) return fail(response, 429, 'RATE_LIMITED');
-    if (error?.status === 400) { limiter.fail(key); return fail(response, 401, 'INVALID_CREDENTIALS'); }
+    if (error?.status === 400) return wrong();
     return fail(response, 502, 'AUTH_UNAVAILABLE');
   }
-  limiter.clear(key);
+  limiters.ip.clear(ip);
+  limiters.account.clear(account);
   setCookies(response, sessionCookies(data.session));
   return send(response, 200, { email: data.user?.email ?? credentials.email });
 }
@@ -110,7 +135,7 @@ async function logout(request, response, deps) {
 }
 
 // /api/session — POST 로그인, GET 로그인 확인(필요하면 토큰 갱신), DELETE 로그아웃
-export async function handleSession(request, response, deps = runtimeDeps(), limiter = defaultLimiter) {
+export async function handleSession(request, response, deps = runtimeDeps(), limiters = defaultLimiters) {
   if (!['GET', 'POST', 'DELETE'].includes(request.method)) {
     response.setHeader('Allow', 'GET, POST, DELETE');
     return fail(response, 405, 'METHOD_NOT_ALLOWED');
@@ -118,7 +143,7 @@ export async function handleSession(request, response, deps = runtimeDeps(), lim
   if (!isSameOriginApp(request)) return fail(response, 403, 'CSRF_CHECK_FAILED');
   if (!deps?.newAuthClient) return fail(response, 503, 'AUTH_NOT_CONFIGURED');
   try {
-    if (request.method === 'POST') return await login(request, response, deps, limiter);
+    if (request.method === 'POST') return await login(request, response, deps, limiters);
     if (request.method === 'GET') return await current(request, response, deps);
     return await logout(request, response, deps);
   } catch {
