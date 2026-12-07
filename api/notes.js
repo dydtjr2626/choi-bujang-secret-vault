@@ -1,0 +1,39 @@
+import { createClient } from '@supabase/supabase-js';
+
+// 2단계: 가상 메모는 코드·정적 파일이 아니라 학습용 Supabase 테이블에서 읽는다.
+// 서버 전용 키(SUPABASE_SECRET_KEY)는 이 함수의 환경변수로만 쓰고, 응답·로그에 내보내지 않는다.
+// 아직 로그인이 없으므로(3단계 전) 이 주소는 누구나 부를 수 있다. 가상 메모만 둔다.
+// aleph.config.json의 sampleMarker와 같은 값. 확인 표시는 메모 본문이 아니다.
+const SAMPLE_MARKER = 'SAMPLE_NOTE_1';
+
+export default async function handler(request, response) {
+  response.setHeader('Cache-Control', 'no-store');
+  if (request.method !== 'GET') {
+    response.setHeader('Allow', 'GET');
+    response.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
+    return;
+  }
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) {
+    response.status(503).json({ error: 'NOTES_STORE_NOT_CONFIGURED' });
+    return;
+  }
+  try {
+    const supabase = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await supabase
+      .from('notes')
+      .select('title, content')
+      .order('id', { ascending: true });
+    if (error || !Array.isArray(data)) {
+      // 오류 내용에 주소·키 조각이 섞일 수 있어 로그에 남기지 않는다.
+      response.status(502).json({ error: 'NOTES_STORE_UNAVAILABLE' });
+      return;
+    }
+    response.status(200).json({ sampleMarker: SAMPLE_MARKER, notes: data });
+  } catch {
+    response.status(502).json({ error: 'NOTES_STORE_UNAVAILABLE' });
+  }
+}
