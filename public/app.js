@@ -106,7 +106,7 @@ async function refresh() {
     renewed = false;
     showError($('note-error'), '');
     $('notes').replaceChildren(...(notes.length ? notes.map(noteItem) : [Object.assign(document.createElement('li'),
-      { className: 'empty', textContent: '아직 꽂힌 메모가 없습니다. 위에서 하나 남겨 보세요.' })]));
+      { className: 'empty', textContent: '아직 메모가 없습니다. 위에서 하나 남겨 보세요.' })]));
   } catch (error) {
     if (error.message === 'UNAUTHORIZED' && !renewed) { renewed = true; return checkSession(); }
     if (error.message === 'UNAUTHORIZED') return render(null);
