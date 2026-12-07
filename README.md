@@ -12,7 +12,7 @@
 
 ## 시작 틀의 자동 처리
 
-`vercel.json`은 정적 결과물 `public`을 배포하고, 모든 응답에 `X-Content-Type-Options: nosniff` 헤더를 붙입니다. 빌드 명령 `npm run build`는 Vercel이 제공하는 GitHub 저장소 소유자·이름, 커밋 SHA, 배포 URL을 검증하고 `public/aleph.json`을 생성합니다. 이 값이 없으면 빌드가 실패하므로, 성공한 것처럼 빈 주소를 내보내지 않습니다. `aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포된 자료를 따로 대조해야 합니다.
+`vercel.json`은 정적 결과물 `public`을 배포하고, 모든 응답에 `X-Content-Type-Options: nosniff`와 아래 "보강한 보호"의 보안 헤더를 붙입니다. 빌드 명령 `npm run build`는 Vercel이 제공하는 GitHub 저장소 소유자·이름, 커밋 SHA, 배포 URL을 검증하고 `public/aleph.json`을 생성합니다. 이 값이 없으면 빌드가 실패하므로, 성공한 것처럼 빈 주소를 내보내지 않습니다. `aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포된 자료를 따로 대조해야 합니다.
 
 `aleph.config.json`의 `repoUrl`과 `publicAppUrl`은 이전 제출 묶음 방식의 자리표시자입니다. 1단계에서는 학생이 편집하지 않습니다. 2단계 이후 코딩 도구가 필요한 설정과 보호 기능을 단계별로 작성합니다. `npm run bundle`과 `bundle-notes.json`도 1단계의 세 걸음에는 포함되지 않습니다.
 
@@ -41,6 +41,19 @@
 2. 현재 배포 파일: 배포 주소에서 `/data.json`을 열면 404여야 하고, `/aleph.json`은 열려야 합니다.
 3. 화면 확인: 배포 주소 `/`에 메모 네 카드가 보이는지 봅니다.
 4. 기록: 검색 결과(없음)와 남은 약점(공개 API, 옛 공개 이력)을 각각 위 항목에 적어 둡니다. 이번 확인은 실제로 실행한 뒤에만 완료로 표시합니다.
+
+실제 실행한 점검 기록 (2026-12-07, 2단계 저장점 기준)
+- 최신 저장소 검색: 메모 네 건의 문장을 각각 `git grep`으로 찾았고(문장은 이 문서에 적지 않음) 모두 결과가 없었습니다. `local-sql/`은 `.gitignore`로 제외되어 Git에 없습니다.
+- 키 검색: `sb_secret_`·`eyJ…` 형태의 값은 저장소 파일에 없고, 점검 정규식만 `scripts/bundle.mjs`에 있습니다.
+- 배포 확인: `/data.json`은 404, `/aleph.json`은 200(step 2, 최신 커밋), `/api/notes`는 200이며 메모 네 건을 돌려줍니다. 응답·화면 파일에 키 값은 없습니다.
+- 보안 헤더 확인: 첫 응답에 `X-Content-Type-Options: nosniff`와 아래 보강 헤더가 붙습니다.
+- 브라우저용 공개 키(publishable)로 Supabase `notes` 테이블을 직접 읽어 보는 시험: `permission denied`(HTTP 401, 코드 42501)로 거부되었습니다. 테이블에서 `anon`·`authenticated` 권한을 회수하고 정책을 만들지 않은 상태입니다. 로그인한 사용자(`authenticated`)로 읽는 시험은 로그인이 없어 하지 않았습니다.
+- 서버 함수 환경변수 값에 줄바꿈이 섞여 연결이 실패한 일이 있어, 함수는 값의 공백·줄바꿈을 제거하고 읽습니다. 값 자체는 어디에도 기록하지 않습니다.
+
+보강한 보호 (2단계)
+- 화면의 스크립트·스타일을 `public/app.js`, `public/app.css`로 분리해 `Content-Security-Policy`(`default-src 'none'`, 같은 출처만 허용, 프레임 삽입 금지)를 걸었습니다. `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`도 붙였습니다.
+- 서버 함수는 GET만 받고, 응답을 캐시하지 않으며(`no-store`), 오류 때 내부 메시지·키·주소를 내보내지 않습니다.
+- 한계: 이 헤더들은 브라우저 쪽 방어입니다. 서버 함수 호출 자체를 막지는 못하며, 호출 횟수 제한(속도 제한)은 아직 없습니다. 3단계 이후에 다룹니다.
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 
