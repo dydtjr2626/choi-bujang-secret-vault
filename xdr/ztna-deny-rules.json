@@ -1,0 +1,142 @@
+{
+  "schema": "aleph.xdr.deny-rules.v1",
+  "updatedAt": "2026-12-07T06:30:35.713Z",
+  "rules": [
+    {
+      "ruleId": "xdr.brute-force.deny.192.0.2.18",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "192.0.2.18"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-08"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures (실패 70건, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.192.0.2.30",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "192.0.2.30"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-04"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures + bf.no_success (실패 52건, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.198.51.100.20",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "198.51.100.20"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-03"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures + bf.credential_stuffing (실패 36건, 수준 10)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.198.51.100.44",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "198.51.100.44"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-06"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures (실패 61건, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.198.51.100.8",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "198.51.100.8"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-09"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures + bf.password_spraying (실패 15건, 계정 15개, 수준 11)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.203.0.113.10",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.10"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-01",
+        "bf-02"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures (실패 48건, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.203.0.113.15",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.15"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-07"
+      ],
+      "confidence": 0.95,
+      "reason": "bf.rapid_failures (실패 40건, 수준 10)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.203.0.113.21",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.21"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-05"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures + bf.password_spraying (실패 20건, 계정 20개, 수준 11)"
+    },
+    {
+      "ruleId": "xdr.brute-force.deny.203.0.113.40",
+      "moduleKey": "brute-force",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.40"
+      },
+      "createdAt": "2026-12-07T06:30:35.712Z",
+      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "evidenceAlertIds": [
+        "bf-10"
+      ],
+      "confidence": 0.99,
+      "reason": "bf.rapid_failures + bf.no_success (실패 90건, 수준 12)"
+    }
+  ]
+}

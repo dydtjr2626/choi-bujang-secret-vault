@@ -1,0 +1,38 @@
+{
+  "schema": "aleph.xdr.patterns.v1",
+  "moduleKey": "brute-force",
+  "technique": "MITRE ATT&CK T1110 (Brute Force)",
+  "patterns": [
+    {
+      "name": "bf.rapid_failures",
+      "condition": "같은 주소·계정에서 짧은 시간에 로그인 실패가 15건 이상 몰림 (30건 이상이면 더 강함)",
+      "basis": "T1110.001 Password Guessing: 한 계정에 비밀번호를 빠르게 반복 대입하면 실패가 짧은 시간에 몰린다."
+    },
+    {
+      "name": "bf.password_spraying",
+      "condition": "한 주소가 서로 다른 계정 5개 이상에 같은 비밀번호로 실패를 이어 감",
+      "basis": "T1110.003 Password Spraying: 계정 잠금을 피하려고 흔한 비밀번호 하나를 여러 계정에 넣는다."
+    },
+    {
+      "name": "bf.credential_stuffing",
+      "condition": "한 주소가 계정 이름을 바꿔 가며 실패를 이어 감",
+      "basis": "T1110.004 Credential Stuffing: 유출된 계정·비밀번호 쌍을 차례로 넣어 보면 계정 이름이 계속 바뀐다."
+    },
+    {
+      "name": "bf.no_success",
+      "condition": "실패가 이어지는 동안 성공이 한 번도 없음",
+      "basis": "T1110 탐지 안내: 성공 없이 실패만 쌓이는 것은 정상 사용자의 오타보다 자동 대입에 가깝다."
+    },
+    {
+      "name": "bf.few_failures",
+      "condition": "T1110 표시가 있지만 실패가 10건 미만이고 계정이 5개 미만",
+      "basis": "T1110 탐지 안내: 실패 몇 건은 오타·잠금 해제 시도와 구별되지 않으므로 알림으로만 남긴다."
+    },
+    {
+      "name": "bf.success_after_failures",
+      "condition": "실패 몇 건 뒤에 같은 계정 로그인이 성공함",
+      "basis": "T1110 탐지 안내: 적은 실패 뒤 성공은 정상 사용자의 오타일 가능성이 커서 차단하지 않는다(탈취 의심이면 알림)."
+    }
+  ],
+  "thresholds": { "block": 0.85, "alert": 0.5 }
+}
