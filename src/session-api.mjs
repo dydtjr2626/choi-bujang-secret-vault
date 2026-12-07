@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readJson, runtimeDeps, send } from './notes-api.mjs';
+import { createXdrBridge, defaultSinks } from './xdr-bridge.mjs';
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearedCookies, isSameOriginApp, readCookies, sessionCookies } from './session-cookie.mjs';
 
 // 5단계: 로그인·로그인 확인·로그아웃을 서버 함수(/api/session)로 옮긴다.
@@ -49,6 +50,8 @@ export function createLoginLimiters(now = Date.now) {
 }
 
 const defaultLimiters = createLoginLimiters();
+// 실제 로그인 실패를 XDR-01 판단 모듈로 보내는 다리(src/xdr-bridge.mjs). 시험에서는 deps.xdr로 바꿔 끼운다.
+const defaultXdr = createXdrBridge();
 const accountKey = email => createHash('sha256').update(email.toLowerCase()).digest('hex');
 
 function clientKey(request) {
@@ -71,22 +74,35 @@ function readCredentials(request) {
 
 async function login(request, response, deps, limiters) {
   const ip = clientKey(request);
-  const ipWait = limiters.ip.retryAfter(ip);
-  if (ipWait > 0) {
-    response.setHeader('Retry-After', String(ipWait));
+  const xdr = deps.xdr ?? defaultXdr;
+  const sinks = deps.xdrSinks ?? defaultSinks(deps.db);
+  const limited = async (wait, account) => {
+    // 막힌 뒤에도 계속 오는 시도는 그 자체가 공격 신호라 XDR에 실패로 센다. 응답은 어떤 제한이든 똑같다.
+    await xdr.failure(ip, account, sinks);
+    response.setHeader('Retry-After', String(wait));
     return fail(response, 429, 'RATE_LIMITED');
-  }
+  };
   const credentials = readCredentials(request);
   if (!credentials) return fail(response, 400, 'INVALID_INPUT');
   const account = accountKey(credentials.email);
+  const xdrWait = xdr.isBlocked(ip);
+  if (xdrWait > 0) return limited(xdrWait, account);
+  const ipWait = limiters.ip.retryAfter(ip);
+  if (ipWait > 0) return limited(ipWait, account);
   const accountWait = limiters.account.retryAfter(account);
   if (accountWait > 0) {
     // 잠긴 계정은 Supabase에 묻지도 않는다(비밀번호가 맞아도 기다려야 함). 응답은 IP 제한과 같아 구분되지 않는다.
     limiters.ip.fail(ip);
-    response.setHeader('Retry-After', String(accountWait));
-    return fail(response, 429, 'RATE_LIMITED');
+    return limited(accountWait, account);
   }
-  const wrong = () => { limiters.ip.fail(ip); limiters.account.fail(account); return fail(response, 401, 'INVALID_CREDENTIALS'); };
+  const wrong = async () => {
+    limiters.ip.fail(ip);
+    limiters.account.fail(account);
+    const { decision } = await xdr.failure(ip, account, sinks);
+    // XDR 판단이 block이면 이번 응답부터 막힌 상태로 알린다(다음 시도는 Supabase에 묻지 않음).
+    if (decision?.action === 'block') response.setHeader('Retry-After', String(xdr.isBlocked(ip)));
+    return fail(response, 401, 'INVALID_CREDENTIALS');
+  };
   const { data, error } = await deps.newAuthClient().auth.signInWithPassword(credentials);
   if (error || !data?.session) {
     if (error?.code === 'invalid_credentials') return wrong();
@@ -95,6 +111,7 @@ async function login(request, response, deps, limiters) {
     if (error?.status === 400) return wrong();
     return fail(response, 502, 'AUTH_UNAVAILABLE');
   }
+  await xdr.success(ip, account, sinks);
   limiters.ip.clear(ip);
   limiters.account.clear(account);
   setCookies(response, sessionCookies(data.session));

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { handleCollection } from '../src/notes-api.mjs';
 import { createLoginLimiters, handleSession } from '../src/session-api.mjs';
 import { ACCESS_COOKIE, REFRESH_COOKIE, bearerFrom } from '../src/session-cookie.mjs';
+import { createXdrBridge } from '../src/xdr-bridge.mjs';
 
 // 가짜 Supabase Auth: 비밀번호 'right-password'만 통과, 토큰 'at-1'/'rt-1'만 유효.
 function fakeAuth(log = []) {
@@ -32,7 +33,7 @@ function call(handler, { method = 'GET', headers = {}, body } = {}, ...rest) {
 }
 
 const app = { 'x-vault-request': '1', 'sec-fetch-site': 'same-origin' };
-const deps = (log) => ({ newAuthClient: fakeAuth(log) });
+const deps = (log, xdr = createXdrBridge(), xdrSinks = []) => ({ newAuthClient: fakeAuth(log), xdr, xdrSinks });
 
 test('5단계: 로그인 성공 시 토큰은 본문이 아니라 HttpOnly·Secure·SameSite=Strict 쿠키로만 내려간다', async () => {
   const result = await call(handleSession, { method: 'POST', headers: app,
@@ -127,4 +128,79 @@ test('5단계: 잠금은 시간이 지나면 풀린다', async () => {
   assert.equal((await attempt(20, 'right-password')).status, 429);
   clock += 15 * 60 * 1000 + 1;
   assert.equal((await attempt(21, 'right-password')).status, 200);
+});
+
+test('자료실↔XDR: 한 주소의 실패가 쌓이면 XDR-01 판단이 block으로 올라가 맞는 비밀번호로도 1시간 막힌다', async () => {
+  let clock = Date.parse('2026-12-07T00:00:00Z');
+  const xdr = createXdrBridge({ now: () => clock });
+  const events = [];
+  const limiters = createLoginLimiters(() => clock);
+  const headers = { ...app, 'x-forwarded-for': '203.0.113.77' };
+  const attempt = password => call(handleSession, { method: 'POST', headers,
+    body: { email: 'a@example.test', password } }, deps([], xdr, [row => events.push(row)]), limiters);
+  for (let i = 0; i < 20; i += 1) { await attempt('nope'); clock += 5_000; }
+  assert.ok(xdr.isBlocked('203.0.113.77') > 50 * 60, 'XDR 차단은 1시간');
+  // 기본 실패 제한(10분)이 풀린 뒤에도 XDR 차단은 남는다.
+  clock += 11 * 60 * 1000;
+  assert.equal((await attempt('right-password')).status, 429);
+  const blocked = events.find(row => row.action === 'block');
+  assert.ok(blocked, '차단 경보가 기록됨');
+  assert.deepEqual(blocked.alert.rule.mitre, ['T1110']);
+  assert.match(blocked.reason, /bf\.rapid_failures/u);
+  // 기록에는 이메일 원문·비밀번호가 없다.
+  const text = JSON.stringify(events);
+  assert.ok(!text.includes('a@example.test') && !text.includes('nope') && !text.includes('right-password'));
+  // 다른 주소는 영향 없음.
+  const other = await call(handleSession, { method: 'POST', headers: { ...app, 'x-forwarded-for': '198.51.100.77' },
+    body: { email: 'a@example.test', password: 'right-password' } }, deps([], xdr, []), createLoginLimiters(() => clock));
+  assert.equal(other.status, 200);
+});
+
+test('자료실↔XDR: 한 주소가 여러 계정을 돌아가며 넣으면(비밀번호 스프레이) 5번째에 block', async () => {
+  const xdr = createXdrBridge();
+  const events = [];
+  const limiters = createLoginLimiters();
+  const headers = { ...app, 'x-forwarded-for': '192.0.2.88' };
+  for (let i = 1; i <= 5; i += 1) {
+    await call(handleSession, { method: 'POST', headers, body: { email: `user${i}@example.test`, password: 'Spring2026!' } },
+      deps([], xdr, [row => events.push(row)]), limiters);
+  }
+  assert.ok(xdr.isBlocked('192.0.2.88') > 0);
+  assert.match(events.at(-1).reason, /bf\.password_spraying/u);
+});
+
+test('자료실↔XDR: 몇 번 틀린 뒤 성공하면 막지 않고, 실패 3건 이상이면 탈취 확인용 알림만 남긴다', async () => {
+  const xdr = createXdrBridge();
+  const events = [];
+  const limiters = createLoginLimiters();
+  const headers = { ...app, 'x-forwarded-for': '198.51.100.99' };
+  const attempt = password => call(handleSession, { method: 'POST', headers,
+    body: { email: 'a@example.test', password } }, deps([], xdr, [row => events.push(row)]), limiters);
+  for (let i = 0; i < 3; i += 1) assert.equal((await attempt('typo')).status, 401);
+  assert.equal((await attempt('right-password')).status, 200);
+  assert.equal(xdr.isBlocked('198.51.100.99'), 0);
+  assert.equal(events.at(-1).action, 'alert');
+  assert.match(events.at(-1).alert.rule.description, /실패 3건 뒤에 성공/u);
+  // 한두 번 오타 뒤 성공은 아무 경보도 남기지 않는다.
+  const quiet = createXdrBridge();
+  const quietEvents = [];
+  const once = password => call(handleSession, { method: 'POST', headers: { ...app, 'x-forwarded-for': '198.51.100.98' },
+    body: { email: 'a@example.test', password } }, deps([], quiet, [row => quietEvents.push(row)]), createLoginLimiters());
+  await once('typo');
+  assert.equal((await once('right-password')).status, 200);
+  assert.equal(quietEvents.length, 0);
+});
+
+test('자료실↔XDR: 기록 통로가 실패하거나 느려도 로그인 응답은 막히지 않는다', async () => {
+  const xdr = createXdrBridge();
+  const slow = () => new Promise(() => {});
+  const broken = () => { throw new Error('store down'); };
+  const headers = { ...app, 'x-forwarded-for': '203.0.113.99' };
+  const limiters = createLoginLimiters();
+  const started = Date.now();
+  for (let i = 0; i < 6; i += 1) {
+    await call(handleSession, { method: 'POST', headers, body: { email: 'a@example.test', password: 'nope' } },
+      deps([], xdr, [slow, broken]), limiters);
+  }
+  assert.ok(Date.now() - started < 15_000);
 });
