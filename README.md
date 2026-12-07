@@ -62,7 +62,7 @@
 현재 작동하는 기능
 - 화면(`public/index.html`, `public/app.js`)에 Supabase Auth 이메일·비밀번호 로그인과 로그아웃이 있습니다. 공식 SDK(`@supabase/supabase-js`)의 `signInWithPassword`, `signOut`만 쓰고, 비밀번호·토큰을 직접 만들지 않습니다. 로그인 실패 이유는 화면에 보입니다. 브라우저에는 공개용 주소와 publishable key만 있고, 서버 전용 키는 없습니다.
 - 로그인 후 가상 메모를 추가·수정·삭제할 수 있습니다. 로그아웃하면 화면에서 메모가 사라지고 로그인 폼이 나옵니다.
-- 화면은 "압수된 서류철" 콘셉트로 직접 디자인했습니다(종이색 바탕, 번호 붙은 색인 카드, 로그인 전 "점령됨"·후 "확인됨" 도장). 외부 글꼴·이미지·스크립트 없이 시스템 글꼴과 `public/app.css`만 써서 CSP를 그대로 유지합니다. 모바일(375px)과 데스크톱에서 확인했습니다.
+- 화면은 방어전 상황실과 같은 계열의 HUD 스타일로 만들었습니다(남색 바탕, 청록 포인트, LIVE 표시, 1~5단계 진행 표시줄, 로그인 전 "신원 미확인"·후 "신원 확인됨" 상태 알약, 번호 붙은 메모 카드). 외부 글꼴·이미지·스크립트 없이 `public/app.css`의 CSS만 써서 CSP를 그대로 유지합니다. 모바일과 데스크톱 크기에서 확인했습니다. 진행 표시줄은 정적 문구라 단계가 바뀌면 함께 고칩니다.
 - 서버 함수(`api/notes.js`, `api/notes/[id].js`)는 모든 요청에서 먼저 `src/verify-login.mjs`로 `Authorization: Bearer` 토큰을 검사합니다. 검사 도우미는 시작 틀 그대로 두었고(고치거나 새로 만들지 않음), 브라우저가 보낸 userId·role은 쓰지 않습니다. 토큰이 없거나 위조·만료·다른 서비스용이면 `401 {"error":"UNAUTHORIZED"}` JSON으로 거부합니다.
 - 경로: `GET /api/notes`(로그인한 사용자의 메모 목록), `POST /api/notes`, `GET·PUT·DELETE /api/notes/:id`. 요청·응답 모양은 `{id, title, body}`이고, 서버가 확인한 사용자 ID를 `owner_id`로 저장합니다. 지운 뒤의 한 건 조회는 404입니다. 같은 목록이 `aleph.config.json`의 `allowedRoutes`에 적혀 있습니다.
 - 로그인 발급자 정보는 `aleph.config.json`의 `identityProvider`(발급자, 대상, 공개키 주소)에 있습니다. 모두 공개 정보이고 비밀 키는 없습니다.

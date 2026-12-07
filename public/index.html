@@ -8,19 +8,31 @@
 </head>
 <body data-state="loading">
   <main>
-    <header class="cover">
-      <p class="file-no">ALEPH · BYTE BACK<br>사건 02 · 3단계 진짜 로그인</p>
-      <span class="stamp stamp-out" aria-hidden="true">점령됨</span>
-      <span class="stamp stamp-in" aria-hidden="true">확인됨</span>
-      <h1>점령된 자료실</h1>
-      <p class="lead">최 부장이 잠가 둔 서류철입니다. 신원이 확인된 사람만 열어 보고, 메모를 남기고, 뺄 수 있습니다. 안에 든 건 전부 연습용으로 꾸민 가짜 기록입니다.</p>
+    <header class="hud">
+      <div class="hud-top">
+        <span class="brand">BYTE BACK <small>자료실</small></span>
+        <span class="pill pill-out" aria-hidden="true">신원 미확인</span>
+        <span class="pill pill-in" aria-hidden="true">신원 확인됨</span>
+      </div>
+      <div class="hero">
+        <p class="live"><i></i>LIVE · BYTE BACK / ARCHIVE</p>
+        <h1>점령된 자료실</h1>
+        <p class="lead">최 부장이 잠가 둔 자료실입니다. 신원이 확인된 사람만 들어와서 메모를 읽고, 남기고, 지울 수 있습니다. 안에 든 건 전부 연습용으로 꾸민 가짜 기록입니다.</p>
+        <ol class="steps" aria-label="2차 침공 진행 단계">
+          <li class="done"><b>1</b>공개 막기</li>
+          <li class="done"><b>2</b>자료 옮기기</li>
+          <li class="now" aria-current="step"><b>3</b>진짜 로그인</li>
+          <li><b>4</b>내 자료만</li>
+          <li><b>5</b>한곳으로</li>
+        </ol>
+      </div>
     </header>
 
     <p class="heads-up"><b>아직 구멍이 있습니다.</b> 지금은 "누구냐"만 확인합니다. 남의 메모를 못 보게 막는 일은 4단계에서 합니다.</p>
 
     <section id="signed-out" hidden aria-labelledby="login-title">
       <h2 id="login-title">출입 확인</h2>
-      <form id="login-form" autocomplete="on">
+      <form id="login-form" class="panel" autocomplete="on">
         <label>이메일 <input id="email" type="email" autocomplete="username" required maxlength="254"></label>
         <label>비밀번호 <input id="password" type="password" autocomplete="current-password" required maxlength="200"></label>
         <button type="submit">로그인</button>
@@ -31,7 +43,7 @@
     <section id="signed-in" hidden aria-labelledby="write-title">
       <div class="bar"><span id="who"></span><button id="logout" type="button" class="secondary">로그아웃</button></div>
       <h2 id="write-title">메모 남기기</h2>
-      <form id="note-form">
+      <form id="note-form" class="panel">
         <label>제목 <input id="note-title" type="text" required maxlength="200"></label>
         <label>내용 <textarea id="note-body" rows="3" maxlength="5000"></textarea></label>
         <button type="submit">메모 추가</button>
