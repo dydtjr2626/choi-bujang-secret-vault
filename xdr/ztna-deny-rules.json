@@ -1,6 +1,6 @@
 {
   "schema": "aleph.xdr.deny-rules.v1",
-  "updatedAt": "2026-12-07T06:30:50.742Z",
+  "updatedAt": "2026-12-07T06:36:19.010Z",
   "rules": [
     {
       "ruleId": "xdr.brute-force.deny.192.0.2.18",
@@ -9,8 +9,8 @@
       "match": {
         "srcip": "192.0.2.18"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-08"
       ],
@@ -24,8 +24,8 @@
       "match": {
         "srcip": "192.0.2.30"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-04"
       ],
@@ -39,8 +39,8 @@
       "match": {
         "srcip": "198.51.100.20"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-03"
       ],
@@ -54,8 +54,8 @@
       "match": {
         "srcip": "198.51.100.44"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-06"
       ],
@@ -69,8 +69,8 @@
       "match": {
         "srcip": "198.51.100.8"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-09"
       ],
@@ -84,8 +84,8 @@
       "match": {
         "srcip": "203.0.113.10"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-01",
         "bf-02"
@@ -100,8 +100,8 @@
       "match": {
         "srcip": "203.0.113.15"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-07"
       ],
@@ -115,8 +115,8 @@
       "match": {
         "srcip": "203.0.113.21"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-05"
       ],
@@ -130,13 +130,31 @@
       "match": {
         "srcip": "203.0.113.40"
       },
-      "createdAt": "2026-12-07T06:30:35.712Z",
-      "expiresAt": "2026-12-07T07:30:35.712Z",
+      "createdAt": "2026-12-07T06:36:18.282Z",
+      "expiresAt": "2026-12-07T07:36:18.282Z",
       "evidenceAlertIds": [
         "bf-10"
       ],
       "confidence": 0.99,
       "reason": "bf.rapid_failures + bf.no_success (실패 90건, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.campaign.deny.203.0.113.10",
+      "moduleKey": "campaign",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.10"
+      },
+      "createdAt": "2026-12-07T06:36:19.010Z",
+      "expiresAt": "2026-12-07T07:36:19.010Z",
+      "evidenceAlertIds": [
+        "bf-01",
+        "bf-02",
+        "wi-01",
+        "wi-02"
+      ],
+      "confidence": 0.99,
+      "reason": "campaign.multi_vector: 1시간 안에 brute-force·web-injection 공격을 함께 시도"
     },
     {
       "ruleId": "xdr.web-injection.deny.192.0.2.15",
@@ -145,8 +163,8 @@
       "match": {
         "srcip": "192.0.2.15"
       },
-      "createdAt": "2026-12-07T06:30:50.741Z",
-      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "createdAt": "2026-12-07T06:36:18.930Z",
+      "expiresAt": "2026-12-07T07:36:18.930Z",
       "evidenceAlertIds": [
         "wi-04"
       ],
@@ -160,8 +178,8 @@
       "match": {
         "srcip": "192.0.2.21"
       },
-      "createdAt": "2026-12-07T06:30:50.741Z",
-      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "createdAt": "2026-12-07T06:36:18.930Z",
+      "expiresAt": "2026-12-07T07:36:18.930Z",
       "evidenceAlertIds": [
         "wi-07"
       ],
@@ -175,8 +193,8 @@
       "match": {
         "srcip": "198.51.100.15"
       },
-      "createdAt": "2026-12-07T06:30:50.741Z",
-      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "createdAt": "2026-12-07T06:36:18.930Z",
+      "expiresAt": "2026-12-07T07:36:18.930Z",
       "evidenceAlertIds": [
         "wi-03"
       ],
@@ -190,8 +208,8 @@
       "match": {
         "srcip": "198.51.100.18"
       },
-      "createdAt": "2026-12-07T06:30:50.741Z",
-      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "createdAt": "2026-12-07T06:36:18.930Z",
+      "expiresAt": "2026-12-07T07:36:18.930Z",
       "evidenceAlertIds": [
         "wi-06"
       ],
@@ -205,8 +223,8 @@
       "match": {
         "srcip": "203.0.113.10"
       },
-      "createdAt": "2026-12-07T06:30:50.741Z",
-      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "createdAt": "2026-12-07T06:36:18.930Z",
+      "expiresAt": "2026-12-07T07:36:18.930Z",
       "evidenceAlertIds": [
         "wi-01",
         "wi-02"
@@ -221,8 +239,8 @@
       "match": {
         "srcip": "203.0.113.18"
       },
-      "createdAt": "2026-12-07T06:30:50.741Z",
-      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "createdAt": "2026-12-07T06:36:18.930Z",
+      "expiresAt": "2026-12-07T07:36:18.930Z",
       "evidenceAlertIds": [
         "wi-05"
       ],
@@ -236,8 +254,8 @@
       "match": {
         "srcip": "203.0.113.22"
       },
-      "createdAt": "2026-12-07T06:30:50.741Z",
-      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "createdAt": "2026-12-07T06:36:18.930Z",
+      "expiresAt": "2026-12-07T07:36:18.930Z",
       "evidenceAlertIds": [
         "wi-08"
       ],

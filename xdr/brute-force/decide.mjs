@@ -21,9 +21,11 @@ const MANY_ACCOUNTS = /(?:계정|accounts?)\s*(\d+)\s*개|(\d+)\s*개\s*계정|�
 const NO_SUCCESS = /성공(은|이)?\s*없|no\s+success/iu;
 const SUCCESS_AFTER = /뒤에?\s*(다시\s*)?(로그인이?\s*)?성공|then\s+succeeded/iu;
 
+// 숫자만 뽑는다. 아주 긴 숫자는 무한대가 되지 않게 10억에서 멈춘다(큰 수일수록 더 강한 신호로 남게).
 const toInt = value => {
-  const number = Number.parseInt(String(value ?? '').replace(/[^\d]/gu, ''), 10);
-  return Number.isFinite(number) ? number : 0;
+  const digits = String(value ?? '').slice(0, 1000).replace(/[^\d]/gu, '').replace(/^0+(?=\d)/u, '');
+  if (!digits) return 0;
+  return digits.length > 9 ? 1e9 : Number.parseInt(digits, 10);
 };
 
 function signals(alert) {

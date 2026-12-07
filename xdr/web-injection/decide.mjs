@@ -31,9 +31,11 @@ const KINDS = [
 ];
 const MIXED = /\bdoc-mixed-marker|스크립트\s*표식과\s*SQL\s*표식/iu;
 
+// 숫자만 뽑는다. 아주 긴 숫자는 무한대가 되지 않게 10억에서 멈춘다(큰 수일수록 더 강한 신호로 남게).
 const toInt = value => {
-  const number = Number.parseInt(String(value ?? '').replace(/[^\d]/gu, ''), 10);
-  return Number.isFinite(number) ? number : 0;
+  const digits = String(value ?? '').slice(0, 1000).replace(/[^\d]/gu, '').replace(/^0+(?=\d)/u, '');
+  if (!digits) return 0;
+  return digits.length > 9 ? 1e9 : Number.parseInt(digits, 10);
 };
 
 function decodeUrl(value) {

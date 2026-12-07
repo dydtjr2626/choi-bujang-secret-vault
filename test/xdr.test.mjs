@@ -82,3 +82,30 @@ test('XDR 대응: 차단 후보만 만료 시각·근거 경보가 붙은 거부
   assert.equal(plan.rules.length, 0);
   assert.equal(plan.skipped.length, 1);
 });
+
+test('XDR 캠페인: 같은 주소의 여러 갈래 공격·끈질긴 애매한 시도는 묶어서 막고, 정상 주소·시간 창 밖은 올리지 않는다', async () => {
+  const { correlate } = await import('../xdr/lib/campaign.mjs');
+  const now = Date.parse('2026-12-07T00:00:00Z');
+  const at = minutes => new Date(Date.parse('2026-09-27T09:00:00+09:00') + minutes * 60_000).toISOString();
+  const entry = (moduleKey, id, ip, minutes, action, mitre = ['T1110']) => ({ moduleKey,
+    alert: { id, timestamp: at(minutes), rule: { mitre }, data: { srcip: ip } }, decision: { action, confidence: action === 'block' ? 0.9 : 0.55 } });
+
+  // 시험 경보 전체: 무차별 로그인과 웹 주입을 함께 한 주소 하나가 잡힌다.
+  const entries = [];
+  for (const [key, decide] of Object.entries(MODULES)) {
+    for (const item of (await fixture(key)).alerts) entries.push({ moduleKey: key, alert: item, decision: decide(item) });
+  }
+  const found = correlate(entries, { now });
+  assert.deepEqual(found.map(c => c.match.srcip), ['203.0.113.10']);
+  assert.match(found[0].reason, /multi_vector/u);
+
+  // 한 건씩은 애매해도 1시간 안에 3건이 쌓이면 캠페인으로 막는다.
+  const persistent = correlate([0, 20, 40].map((m, i) => entry('brute-force', `p${i}`, '192.0.2.200', m, 'alert')), { now });
+  assert.equal(persistent.length, 1);
+  assert.match(persistent[0].reason, /persistent/u);
+  // 시간 창 밖으로 흩어지면 올리지 않는다.
+  assert.equal(correlate([0, 70, 140].map((m, i) => entry('brute-force', `s${i}`, '192.0.2.201', m, 'alert')), { now }).length, 0);
+  // 정상 활동이 섞인 주소는 여러 갈래여도 올리지 않는다.
+  assert.equal(correlate([entry('brute-force', 'n1', '192.0.2.202', 0, 'block'), entry('web-injection', 'n2', '192.0.2.202', 5, 'alert', ['T1190']),
+    entry('brute-force', 'n3', '192.0.2.202', 6, 'record', [])], { now }).length, 0);
+});
