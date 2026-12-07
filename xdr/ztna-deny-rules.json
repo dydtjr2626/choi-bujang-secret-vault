@@ -1,6 +1,6 @@
 {
   "schema": "aleph.xdr.deny-rules.v1",
-  "updatedAt": "2026-12-07T06:30:35.713Z",
+  "updatedAt": "2026-12-07T06:30:50.742Z",
   "rules": [
     {
       "ruleId": "xdr.brute-force.deny.192.0.2.18",
@@ -137,6 +137,112 @@
       ],
       "confidence": 0.99,
       "reason": "bf.rapid_failures + bf.no_success (실패 90건, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.web-injection.deny.192.0.2.15",
+      "moduleKey": "web-injection",
+      "decision": "deny",
+      "match": {
+        "srcip": "192.0.2.15"
+      },
+      "createdAt": "2026-12-07T06:30:50.741Z",
+      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "evidenceAlertIds": [
+        "wi-04"
+      ],
+      "confidence": 0.99,
+      "reason": "wi.sql_injection + wi.repeated_from_source (반복 20번, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.web-injection.deny.192.0.2.21",
+      "moduleKey": "web-injection",
+      "decision": "deny",
+      "match": {
+        "srcip": "192.0.2.21"
+      },
+      "createdAt": "2026-12-07T06:30:50.741Z",
+      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "evidenceAlertIds": [
+        "wi-07"
+      ],
+      "confidence": 0.99,
+      "reason": "wi.path_traversal + wi.repeated_from_source (반복 14번, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.web-injection.deny.198.51.100.15",
+      "moduleKey": "web-injection",
+      "decision": "deny",
+      "match": {
+        "srcip": "198.51.100.15"
+      },
+      "createdAt": "2026-12-07T06:30:50.741Z",
+      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "evidenceAlertIds": [
+        "wi-03"
+      ],
+      "confidence": 0.95,
+      "reason": "wi.path_traversal + wi.repeated_from_source (반복 8번, 수준 11)"
+    },
+    {
+      "ruleId": "xdr.web-injection.deny.198.51.100.18",
+      "moduleKey": "web-injection",
+      "decision": "deny",
+      "match": {
+        "srcip": "198.51.100.18"
+      },
+      "createdAt": "2026-12-07T06:30:50.741Z",
+      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "evidenceAlertIds": [
+        "wi-06"
+      ],
+      "confidence": 0.95,
+      "reason": "wi.command_injection + wi.repeated_from_source (반복 11번, 수준 11)"
+    },
+    {
+      "ruleId": "xdr.web-injection.deny.203.0.113.10",
+      "moduleKey": "web-injection",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.10"
+      },
+      "createdAt": "2026-12-07T06:30:50.741Z",
+      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "evidenceAlertIds": [
+        "wi-01",
+        "wi-02"
+      ],
+      "confidence": 0.99,
+      "reason": "wi.script_injection + wi.repeated_from_source (반복 9번, 수준 12)"
+    },
+    {
+      "ruleId": "xdr.web-injection.deny.203.0.113.18",
+      "moduleKey": "web-injection",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.18"
+      },
+      "createdAt": "2026-12-07T06:30:50.741Z",
+      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "evidenceAlertIds": [
+        "wi-05"
+      ],
+      "confidence": 0.99,
+      "reason": "wi.sql_injection + wi.script_injection + wi.repeated_from_source (반복 15번, 수준 10)"
+    },
+    {
+      "ruleId": "xdr.web-injection.deny.203.0.113.22",
+      "moduleKey": "web-injection",
+      "decision": "deny",
+      "match": {
+        "srcip": "203.0.113.22"
+      },
+      "createdAt": "2026-12-07T06:30:50.741Z",
+      "expiresAt": "2026-12-07T07:30:50.741Z",
+      "evidenceAlertIds": [
+        "wi-08"
+      ],
+      "confidence": 0.95,
+      "reason": "wi.sql_injection + wi.repeated_from_source (반복 10번, 수준 10)"
     }
   ]
 }

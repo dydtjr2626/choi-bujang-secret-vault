@@ -1,0 +1,38 @@
+{
+  "schema": "aleph.xdr.patterns.v1",
+  "moduleKey": "web-injection",
+  "technique": "MITRE ATT&CK T1190 (Exploit Public-Facing Application)",
+  "patterns": [
+    {
+      "name": "wi.sql_injection",
+      "condition": "요청 인자에 SQL 구문 조각(UNION SELECT, OR 1=1, 주석 --, ; DROP 등)이나 그 문서용 표기가 들어 있음",
+      "basis": "T1190: 공개 웹 앱의 입력 칸에 SQL 구문을 이어 붙여 데이터베이스를 조작한다(CAPEC-66 SQL Injection)."
+    },
+    {
+      "name": "wi.script_injection",
+      "condition": "요청 인자에 <script>, javascript:, onerror= 같은 스크립트 삽입 표기가 들어 있음",
+      "basis": "T1190: 입력값에 스크립트를 심어 다른 사용자 화면에서 실행시킨다(CAPEC-63 Cross-Site Scripting)."
+    },
+    {
+      "name": "wi.path_traversal",
+      "condition": "요청 인자에 ../ (또는 %2e%2e/) 같은 상위 경로 표기가 반복됨",
+      "basis": "T1190: 경로를 거슬러 올라가 공개되지 않은 파일을 읽는다(CAPEC-126 Path Traversal)."
+    },
+    {
+      "name": "wi.command_injection",
+      "condition": "요청 인자에 ; | && $( ` 같은 명령 구분자가 들어 있음",
+      "basis": "T1190: 입력값에 셸 명령을 이어 붙여 서버에서 실행시킨다(CAPEC-88 OS Command Injection)."
+    },
+    {
+      "name": "wi.repeated_from_source",
+      "condition": "같은 주소에서 주입 표기가 든 요청이 8번 이상 반복됨",
+      "basis": "T1190 탐지 안내: 자동 도구는 같은 주소에서 변형된 주입 요청을 연달아 보낸다. 한 번 섞인 표기는 오타·정상 검색과 구별되지 않는다."
+    },
+    {
+      "name": "wi.single_occurrence",
+      "condition": "T1190 표시가 있지만 반복이 없음(1~2건)",
+      "basis": "T1190 탐지 안내: 반복 없는 한 건은 정상 검색어(수업 이름 select, script 등)일 수 있어 알림으로만 남긴다."
+    }
+  ],
+  "thresholds": { "block": 0.85, "alert": 0.5 }
+}
