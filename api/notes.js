@@ -14,8 +14,9 @@ export default async function handler(request, response) {
     return;
   }
   // 붙여넣기로 끼어든 앞뒤 공백·줄바꿈은 연결 오류가 되므로 제거한다.
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SECRET_KEY?.trim();
+  // 키와 주소에는 공백이 없으므로 중간에 끼어든 줄바꿈까지 모두 제거한다.
+  const url = process.env.SUPABASE_URL?.replace(/\s+/gu, '');
+  const key = process.env.SUPABASE_SECRET_KEY?.replace(/\s+/gu, '');
   if (!url || !key) {
     response.status(503).json({ error: 'NOTES_STORE_NOT_CONFIGURED' });
     return;
