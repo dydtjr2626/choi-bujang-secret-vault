@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { createLoginVerifier } from './verify-login.mjs';
+import { bearerFrom } from './session-cookie.mjs';
 
 // 3단계: 로그인한 사람만 가상 메모를 읽고 쓴다.
 // - 신원은 시작 틀의 src/verify-login.mjs가 요청 토큰으로 서버에서 직접 확인한다.
@@ -26,14 +27,17 @@ export function runtimeDeps(env = process.env) {
   const url = compact(env.SUPABASE_URL);
   const key = compact(env.SUPABASE_SECRET_KEY);
   if (!url || !key) return null;
+  const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
   cached = {
-    db: createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }),
+    db: createClient(url, key, options),
+    // 로그인·로그아웃용 Auth 클라이언트는 요청마다 새로 만든다(세션이 db 클라이언트나 다른 요청에 섞이지 않게).
+    newAuthClient: () => createClient(url, key, options),
     verify: createLoginVerifier({ config, supabaseSecretKey: key }),
   };
   return cached;
 }
 
-function send(response, status, body) {
+export function send(response, status, body) {
   response.setHeader('Cache-Control', 'no-store');
   response.status(status).json(body);
 }
@@ -46,7 +50,7 @@ function reject(response, status, error, allow) {
 async function authenticate(request, response, deps) {
   if (!deps) { send(response, 503, { error: 'NOTES_STORE_NOT_CONFIGURED' }); return null; }
   let identity = null;
-  try { identity = await deps.verify(request.headers?.authorization); } catch { identity = null; }
+  try { identity = await deps.verify(bearerFrom(request)); } catch { identity = null; }
   if (!identity || !UUID.test(identity.userId ?? '')) {
     response.setHeader('WWW-Authenticate', 'Bearer');
     send(response, 401, { error: 'UNAUTHORIZED' });
@@ -55,7 +59,7 @@ async function authenticate(request, response, deps) {
   return identity;
 }
 
-function readJson(request) {
+export function readJson(request) {
   const raw = request.body;
   let value = raw;
   if (Buffer.isBuffer(raw)) value = raw.toString('utf8');

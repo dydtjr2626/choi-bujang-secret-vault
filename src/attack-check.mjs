@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -41,6 +41,7 @@ export async function runAttackChecks(config) {
     return [{ attackId: 'anonymous_note_read', expected: '비로그인 화면에서 가상 메모를 확인',
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
+  if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -78,7 +79,7 @@ async function runStep3(config, app) {
     body: JSON.stringify({ title: 'x', body: 'x' }) });
   const forgedRead = await probe(notes, { headers: { Authorization: `Bearer ${forged}` } });
   // 4단계: 한 건 조회도 토큰 없이는 거부되어야 한다. (계정 A/B 사이의 소유자 검사는 토큰이 필요해 여기서 보내지 않으며 미실행이다.)
-  const noTokenItem = config.step === 4
+  const noTokenItem = config.step >= 4
     ? await probe(new URL('/api/notes/00000000-0000-4000-8000-000000000001', app)) : null;
   return [
     ...(noTokenItem ? [{ attackId: 'no_token_item', expected: '로그인 없이 메모 한 건을 요청하면 401/403',
@@ -90,4 +91,44 @@ async function runStep3(config, app) {
     { attackId: 'forged_token_list', expected: '서명이 위조된 토큰으로 목록을 요청하면 401/403',
       observed: `${refused(forgedRead) ? '거부됨' : '거부되지 않음'}: ${describeProbe(forgedRead)}` },
   ];
+}
+
+// 5단계: 원본 자료 API를 공개 키(브라우저용)로 직접 불러 읽기·수정이 거부되는지 본다.
+// 공개 키는 비밀이 아니지만 저장소에 적지 않고, 점검할 때 환경변수 ALEPH_PUBLISHABLE_KEY로만 받는다.
+async function runStep5(config) {
+  const key = (process.env.ALEPH_PUBLISHABLE_KEY ?? '').trim();
+  if (!key) {
+    return [{ attackId: 'origin_direct_read', expected: '공개 키로 원본 자료 API를 읽으면 거부되거나 메모가 없음',
+      observed: '미실행: ALEPH_PUBLISHABLE_KEY가 없어 요청을 보내지 않음' }];
+  }
+  const origin = new URL(config.originalApiUrl);
+  const headers = { apikey: key, 'Content-Type': 'application/json' };
+  const readUrl = new URL(origin); readUrl.searchParams.set('select', 'id'); readUrl.searchParams.set('limit', '1');
+  const read = await fetch(readUrl, { headers, redirect: 'error', signal: AbortSignal.timeout(10000) });
+  const readBody = await read.json().catch(() => null);
+  const leaked = Array.isArray(readBody) && readBody.length > 0;
+  const editUrl = new URL(origin); editUrl.searchParams.set('id', 'eq.00000000-0000-4000-8000-000000000001');
+  const edit = await fetch(editUrl, { method: 'PATCH', headers, body: JSON.stringify({ title: 'x' }),
+    redirect: 'error', signal: AbortSignal.timeout(10000) });
+  return [
+    { attackId: 'origin_direct_read', expected: '공개 키로 원본 자료 API를 읽으면 거부되거나 메모가 없음',
+      observed: leaked ? `메모가 보임 (HTTP ${read.status})` : `메모가 보이지 않음: HTTP ${read.status}` },
+    { attackId: 'origin_direct_update', expected: '공개 키로 원본 자료 API를 수정하면 거부',
+      observed: edit.ok ? `거부되지 않음 (HTTP ${edit.status})` : `거부됨: HTTP ${edit.status}` },
+  ];
+}
+
+// 5단계: 배포된 화면 파일에서 서버 전용 키·공개 키·Supabase 주소를 찾아본다(본문은 기록하지 않음).
+async function scanPublicFiles(app) {
+  const paths = ['/', '/app.js', '/app.css', '/vendor/supabase.js'];
+  const found = [];
+  for (const path of paths) {
+    const response = await fetch(new URL(path, app), { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!response.ok) continue;
+    const text = await response.text();
+    if (/sb_secret_[A-Za-z0-9]/u.test(text)) found.push(`${path}:서버키`);
+    if (/sb_publishable_|supabase\.co/u.test(text)) found.push(`${path}:공개키/주소`);
+  }
+  return [{ attackId: 'public_bundle_key_scan', expected: '화면 파일에 서버 전용 키·Supabase 공개 키·주소가 없음',
+    observed: found.length ? `발견: ${found.join(', ')}` : `없음 (${paths.join(', ')} 검사)` }];
 }

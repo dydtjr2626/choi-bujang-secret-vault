@@ -100,13 +100,26 @@
 - 의존 패키지: `npm audit` 취약점 0건.
 - 하지 않은 것: 두 번째 계정 B로 A의 메모에 접근하는 시험은 4단계 몫이라 하지 않았습니다(남은 약점 참고). 실제 심판이 발급하는 토큰으로의 시험은 심판이 제출 뒤에 합니다.
 
-## 4단계: 로그인해도 내 자료만 보이게 합니다 (현재 단계)
+## 4단계: 로그인해도 내 자료만 보이게 합니다
 
 - 바뀐 것: `GET·PUT·DELETE /api/notes/:id`가 서버가 토큰으로 확인한 사용자와 메모의 `owner_id`가 같은 행에만 적용됩니다(`src/notes-api.mjs`). 다른 사람의 메모 id를 보내도 없는 메모와 똑같이 `404 NOT_FOUND`가 와서, 그 id가 있는지도 알 수 없습니다. 목록은 3단계부터 본인 메모만 돌려줍니다.
 - 화면이 보낸 userId·role은 쓰지 않습니다. 기본은 거부이고, 소유자가 맞을 때만 처리합니다.
 - DB: 브라우저용 역할(`anon`, `authenticated`)에는 `notes` 권한이 없고 RLS가 켜져 있어, 직접 Data API로는 읽을 수 없습니다. 서버 함수만 서버 전용 키로 접근합니다.
 - 시험: `node --test test/` 15건(4단계 소유자 시험 1건 추가: 계정 B가 A의 메모를 조회·수정·삭제하면 404이고 A의 메모는 그대로).
 - 남은 약점: 호출 횟수 제한 없음, 로그아웃 뒤에도 토큰은 만료까지 유효, 옛 공개 이력(위 3단계 절). 같은 id로 추가하면 409(내 것이든 남의 것이든)여서 id 존재 여부가 드러납니다. 실제 심판 판정은 제출 뒤에 기록합니다.
+
+## 5단계: 자료 요청을 서버 한곳으로 모읍니다 (현재 단계)
+
+- 브라우저는 같은 출처의 서버 함수만 부릅니다. 메모는 `/api/notes`, 로그인·로그인 확인·로그아웃은 `/api/session`(`src/session-api.mjs`)으로 합니다. **화면 코드에는 Supabase 주소·공개 키·라이브러리가 없습니다**(`public/vendor/` 삭제, CSP `connect-src 'self'`).
+- 로그인 토큰은 서버가 `__Host-` 접두사의 HttpOnly·Secure·SameSite=Strict 쿠키로만 내려 보냅니다. 응답 본문에 토큰이 없어서, 화면에 스크립트가 끼어들어도 토큰을 훔칠 수 없습니다.
+- CSRF 방어: 쿠키로 인증하는 요청은 `X-Vault-Request: 1` 머리글이 있어야 하고, `Sec-Fetch-Site`가 다른 사이트이면 거부합니다(SameSite=Strict와 이중 방어). 심판·도구는 기존처럼 `Authorization: Bearer`를 씁니다.
+- 로그아웃은 쿠키를 지우고 Supabase에서 그 세션의 refresh 토큰을 무효화합니다. 로그인 확인(`GET /api/session`)은 Auth 서버에 직접 물어 끝난 세션을 거부하고, 접근 토큰이 만료됐으면 refresh 쿠키로 갱신합니다.
+- 로그인 실패 제한: 같은 곳에서 10분에 5번 틀리면 `429`(서버 인스턴스 안에서만 세는 최선 노력 제한, Supabase 자체 제한과 함께).
+- 원본 자료 API: `aleph.config.json`의 `originalApiUrl` = `https://imjduvksenpgxoxvcwzj.supabase.co/rest/v1/notes`. `notes` 테이블은 RLS가 켜져 있고 `PUBLIC`·`anon`·`authenticated`에는 권한이 없어, 공개 키로 직접 읽거나 고치면 `401 permission denied`가 옵니다(2026-12-07 직접 요청으로 확인). 권한 확인·회수 SQL은 `local-sql/stage5-revoke.sql`(저장소 밖)에 있습니다.
+- 서버 함수의 로그인·소유자 검사(3·4단계)는 그대로입니다.
+- 자기 점검: `ALEPH_PUBLISHABLE_KEY=<공개 키> npm run bundle`이면 원본 직접 읽기·수정 요청을 실제로 보내 기록하고, 값이 없으면 "미실행"으로 남깁니다.
+- 시험: `node --test test/` 21건(로그인 쿠키 속성, 토큰이 본문에 없음, 실패 제한 429, CSRF 403, 토큰 갱신·로그아웃 무효화, 화면 파일에 키 없음).
+- 공개 파일 점검(`npm run bundle`이 실제로 요청): `/`, `/app.js`, `/app.css`에서 서버 전용 키·공개 키·Supabase 주소를 찾습니다. `/aleph.json`의 `sampleMarker`는 시작 틀이 배포 확인용으로 넣는 값입니다.
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 

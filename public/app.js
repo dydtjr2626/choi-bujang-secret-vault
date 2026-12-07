@@ -1,16 +1,12 @@
-// 3단계: Supabase Auth 이메일·비밀번호 로그인/로그아웃과 메모 화면.
-// 아래 두 값은 브라우저용 공개 값입니다(서버 전용 키가 아닙니다). 서버 전용 키는 이 파일에 없습니다.
-const SUPABASE_URL = 'https://imjduvksenpgxoxvcwzj.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Pf6fto8X-1F6SyUJ4SjyxQ_bk_17Xbq';
-
-const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+// 5단계: 화면은 같은 출처의 서버 함수만 부릅니다. Supabase 주소·공개 키·라이브러리는 이 화면에 없습니다.
+// 로그인 토큰은 서버가 HttpOnly 쿠키로만 다루므로, 이 스크립트는 토큰을 읽지도 저장하지도 않습니다.
 const $ = id => document.getElementById(id);
 
 const LOGIN_ERRORS = {
-  invalid_credentials: '이메일 또는 비밀번호가 맞지 않습니다.',
-  email_not_confirmed: '이메일 확인이 아직 끝나지 않았습니다.',
-  over_request_rate_limit: '시도가 너무 많습니다. 잠시 뒤에 다시 해 주세요.',
-  over_email_send_rate_limit: '시도가 너무 많습니다. 잠시 뒤에 다시 해 주세요.',
+  INVALID_CREDENTIALS: '이메일 또는 비밀번호가 맞지 않습니다.',
+  INVALID_INPUT: '이메일과 비밀번호를 확인해 주세요.',
+  EMAIL_NOT_CONFIRMED: '이메일 확인이 아직 끝나지 않았습니다.',
+  RATE_LIMITED: '시도가 너무 많습니다. 잠시 뒤에 다시 해 주세요.',
 };
 
 function showError(element, message) {
@@ -18,14 +14,14 @@ function showError(element, message) {
   element.hidden = !message;
 }
 
-// 서버는 요청 토큰으로 신원을 직접 확인합니다. 화면이 userId나 role을 보내지 않습니다.
+// 서버는 쿠키의 토큰으로 신원을 직접 확인합니다. 화면이 userId나 role을 보내지 않습니다.
+// X-Vault-Request 머리글은 같은 출처 화면의 요청이라는 표시입니다(CSRF 방어, 서버가 검사).
 async function api(path, options = {}) {
-  const { data } = await client.auth.getSession();
-  const token = data.session?.access_token;
   const response = await fetch(path, {
     ...options,
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Vault-Request': '1' },
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new Error(body?.error ?? `HTTP_${response.status}`);
@@ -88,13 +84,17 @@ function noteItem(note) {
   return item;
 }
 
+let renewed = false; // 토큰 갱신은 한 번만 시도한다(무한 반복 방지).
 async function refresh() {
   try {
     const notes = await api('/api/notes');
+    renewed = false;
     showError($('note-error'), '');
     $('notes').replaceChildren(...(notes.length ? notes.map(noteItem) : [Object.assign(document.createElement('li'),
       { className: 'empty', textContent: '아직 꽂힌 메모가 없습니다. 위에서 하나 남겨 보세요.' })]));
   } catch (error) {
+    if (error.message === 'UNAUTHORIZED' && !renewed) { renewed = true; return checkSession(); }
+    if (error.message === 'UNAUTHORIZED') return render(null);
     showError($('note-error'), describe(error));
   }
 }
@@ -105,7 +105,7 @@ async function render(session) {
   $('signed-out').hidden = Boolean(session);
   $('signed-in').hidden = !session;
   if (session) {
-    $('who').textContent = `${session.user.email} 로그인 중`;
+    $('who').textContent = `${session.email} 로그인 중`;
     await refresh();
   } else {
     $('notes').replaceChildren();
@@ -113,16 +113,28 @@ async function render(session) {
   }
 }
 
+// 서버에 로그인 상태를 묻습니다. 접근 토큰이 끝났으면 서버가 refresh 쿠키로 갱신합니다.
+async function checkSession() {
+  try { await render(await api('/api/session')); } catch { await render(null); }
+}
+
 $('login-form').addEventListener('submit', async event => {
   event.preventDefault();
   showError($('login-error'), '');
-  const { error } = await client.auth.signInWithPassword({
-    email: $('email').value.trim(), password: $('password').value,
-  });
-  if (error) showError($('login-error'), LOGIN_ERRORS[error.code] ?? '로그인하지 못했습니다. 입력을 확인해 주세요.');
+  try {
+    const session = await api('/api/session', { method: 'POST',
+      body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+    $('password').value = '';
+    await render(session);
+  } catch (error) {
+    showError($('login-error'), LOGIN_ERRORS[error.message] ?? '로그인하지 못했습니다. 잠시 뒤에 다시 해 주세요.');
+  }
 });
 
-$('logout').addEventListener('click', () => client.auth.signOut());
+$('logout').addEventListener('click', async () => {
+  try { await api('/api/session', { method: 'DELETE' }); } catch { /* 서버가 쿠키를 지우지 못해도 화면은 닫는다 */ }
+  await render(null);
+});
 
 $('note-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -135,5 +147,4 @@ $('note-form').addEventListener('submit', async event => {
   } catch (error) { showError($('note-error'), describe(error)); }
 });
 
-client.auth.onAuthStateChange((_event, session) => { render(session); });
-render((await client.auth.getSession()).data.session);
+checkSession();
