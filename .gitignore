@@ -7,3 +7,4 @@ public/aleph.json
 public/data.json
 local-sql/
 .vercel/
+public/vendor/

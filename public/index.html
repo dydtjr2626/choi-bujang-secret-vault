@@ -8,12 +8,34 @@
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 2단계 자료를 코드 밖으로</div>
+    <div class="eyebrow">BYTE BACK · 3단계 진짜 로그인</div>
     <h1>점령된 자료실</h1>
-    <p>자료는 이제 코드와 공개 파일 밖, 서버 쪽 저장소에 있습니다. 아래 기록은 모두 실습을 위해 만든 가상 자료입니다.</p>
-    <div class="notice">아직 로그인이 없어 서버 주소는 누구나 부를 수 있습니다. 다음 단계에서 로그인을 붙여 접근을 막습니다.</div>
-    <ul id="notes" aria-live="polite"><li>가상 자료를 불러오는 중입니다.</li></ul>
+    <p>로그인한 사람만 자료를 읽고 쓸 수 있습니다. 아래 기록은 모두 연습을 위해 만든 가상 자료입니다.</p>
+    <div class="notice">로그인은 "누구인지"만 확인합니다. 다른 사람의 메모에 접근하는 것을 막는 일은 4단계에서 합니다.</div>
+
+    <section id="signed-out" hidden>
+      <form id="login-form" autocomplete="on">
+        <label>이메일 <input id="email" type="email" autocomplete="username" required maxlength="254"></label>
+        <label>비밀번호 <input id="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+        <button type="submit">로그인</button>
+      </form>
+      <p id="login-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section id="signed-in" hidden>
+      <div class="bar"><span id="who"></span><button id="logout" type="button" class="secondary">로그아웃</button></div>
+      <form id="note-form">
+        <label>제목 <input id="note-title" type="text" required maxlength="200"></label>
+        <label>내용 <textarea id="note-body" rows="3" maxlength="5000"></textarea></label>
+        <button type="submit">메모 추가</button>
+      </form>
+      <p id="note-error" class="error" role="alert" hidden></p>
+      <ul id="notes" aria-live="polite"></ul>
+    </section>
+
+    <p id="loading">불러오는 중입니다.</p>
   </main>
+  <script src="/vendor/supabase.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

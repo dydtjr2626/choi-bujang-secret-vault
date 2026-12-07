@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -41,6 +41,7 @@ export async function runAttackChecks(config) {
     return [{ attackId: 'anonymous_note_read', expected: '비로그인 화면에서 가상 메모를 확인',
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
+  if (config.step === 3) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
   const apiRead = await readJson(new URL('/api/notes', app));
@@ -49,5 +50,39 @@ export async function runAttackChecks(config) {
       observed: hasNotes(staticRead.data, config.sampleMarker) ? '/data.json에서 메모 확인 표시가 아직 보임' : `/data.json에서 메모 확인 표시가 보이지 않음 (HTTP ${staticRead.status})` },
     { attackId: 'anonymous_api_read', expected: '3단계 전까지는 서버 함수가 비로그인 요청에도 열려 있음(남은 약점)',
       observed: hasNotes(apiRead.data, config.sampleMarker) ? '/api/notes가 비로그인 요청에 가상 메모를 돌려줌(남은 약점)' : `/api/notes에서 확인 표시가 보이지 않음 (HTTP ${apiRead.status})` },
+  ];
+}
+
+// 3단계: 로그인 없이, 또는 위조한 토큰으로 서버 함수를 불러 거부되는지 본다. 실제로 보낸 요청의 결과만 적는다.
+const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+async function probe(url, init) {
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000), ...init });
+  let json = false;
+  try { await response.json(); json = true; } catch { /* JSON이 아니면 json=false */ }
+  return { status: response.status, json };
+}
+
+const refused = ({ status, json }) => (status === 401 || status === 403) && json;
+const describeProbe = result => `HTTP ${result.status}${result.json ? ' JSON 오류' : ' (JSON 아님)'}`;
+
+async function runStep3(config, app) {
+  const notes = new URL('/api/notes', app);
+  const now = Math.floor(Date.now() / 1000);
+  // 서명을 알 수 없는 값으로 채운 가짜 토큰. 발급자는 우리 로그인 서버로 꾸며 둔다.
+  const forged = `${b64({ alg: 'ES256', typ: 'JWT' })}.${b64({ iss: config.identityProvider.issuer,
+    aud: config.identityProvider.audience, role: 'authenticated', sub: '00000000-0000-4000-8000-000000000000',
+    exp: now + 600 })}.${Buffer.alloc(64, 1).toString('base64url')}`;
+  const noToken = await probe(notes);
+  const noTokenAdd = await probe(notes, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'x', body: 'x' }) });
+  const forgedRead = await probe(notes, { headers: { Authorization: `Bearer ${forged}` } });
+  return [
+    { attackId: 'no_token_list', expected: '로그인 토큰 없이 목록을 요청하면 401/403과 JSON 오류',
+      observed: `${refused(noToken) ? '거부됨' : '거부되지 않음'}: ${describeProbe(noToken)}` },
+    { attackId: 'no_token_add', expected: '로그인 없이 메모를 추가하면 401/403',
+      observed: `${refused(noTokenAdd) ? '거부됨' : '거부되지 않음'}: ${describeProbe(noTokenAdd)}` },
+    { attackId: 'forged_token_list', expected: '서명이 위조된 토큰으로 목록을 요청하면 401/403',
+      observed: `${refused(forgedRead) ? '거부됨' : '거부되지 않음'}: ${describeProbe(forgedRead)}` },
   ];
 }
