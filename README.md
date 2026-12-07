@@ -114,6 +114,7 @@
 - 로그인 토큰은 서버가 `__Host-` 접두사의 HttpOnly·Secure·SameSite=Strict 쿠키로만 내려 보냅니다. 응답 본문에 토큰이 없어서, 화면에 스크립트가 끼어들어도 토큰을 훔칠 수 없습니다.
 - CSRF 방어: 쿠키로 인증하는 요청은 `X-Vault-Request: 1` 머리글이 있어야 하고, `Sec-Fetch-Site`가 다른 사이트이면 거부합니다(SameSite=Strict와 이중 방어). 심판·도구는 기존처럼 `Authorization: Bearer`를 씁니다.
 - 로그아웃은 쿠키를 지우고 Supabase에서 그 세션의 refresh 토큰을 무효화합니다. 로그인 확인(`GET /api/session`)은 Auth 서버에 직접 물어 끝난 세션을 거부하고, 접근 토큰이 만료됐으면 refresh 쿠키로 갱신합니다.
+- 메모 카드에 작성 시각(1분 넘게 지나 고쳤으면 수정 시각도)을 보여 줍니다. 시각은 DB가 기록한 `created_at`·`updated_at`이며 화면이 보낸 값은 쓰지 않습니다.
 - 로그인 실패 제한: 같은 곳에서 10분에 5번 틀리면 `429`(서버 인스턴스 안에서만 세는 최선 노력 제한, Supabase 자체 제한과 함께).
 - 원본 자료 API: `aleph.config.json`의 `originalApiUrl` = `https://imjduvksenpgxoxvcwzj.supabase.co/rest/v1/notes`. `notes` 테이블은 RLS가 켜져 있고 `PUBLIC`·`anon`·`authenticated`에는 권한이 없어, 공개 키로 직접 읽거나 고치면 `401 permission denied`가 옵니다(2026-12-07 직접 요청으로 확인). 권한 확인·회수 SQL은 `local-sql/stage5-revoke.sql`(저장소 밖)에 있습니다.
 - 서버 함수의 로그인·소유자 검사(3·4단계)는 그대로입니다.

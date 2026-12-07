@@ -36,6 +36,21 @@ const ERROR_TEXT = {
 };
 const describe = error => ERROR_TEXT[error.message] ?? '요청을 처리하지 못했습니다.';
 
+const TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
+// 작성 시각과, 1분 넘게 뒤에 고쳤다면 수정 시각을 보여 준다. 시각은 서버(DB)가 기록한 값이다.
+function noteTime(note) {
+  const created = new Date(note.created_at);
+  if (Number.isNaN(created.getTime())) return null;
+  const time = document.createElement('time');
+  time.className = 'meta';
+  time.dateTime = created.toISOString();
+  let text = `작성 ${TIME_FORMAT.format(created)}`;
+  const updated = new Date(note.updated_at);
+  if (!Number.isNaN(updated.getTime()) && updated - created > 60_000) text += ` · 수정 ${TIME_FORMAT.format(updated)}`;
+  time.textContent = text;
+  return time;
+}
+
 function noteItem(note) {
   const item = document.createElement('li');
   const title = document.createElement('strong');
@@ -53,7 +68,7 @@ function noteItem(note) {
   remove.className = 'danger';
   remove.textContent = '삭제';
   actions.append(edit, remove);
-  item.append(title, body, actions);
+  item.append(...[title, noteTime(note), body, actions].filter(Boolean));
 
   remove.addEventListener('click', async () => {
     try { await api(`/api/notes/${note.id}`, { method: 'DELETE' }); await refresh(); }

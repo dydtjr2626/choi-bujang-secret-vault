@@ -14,7 +14,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const TITLE_MAX = 200;
 const BODY_MAX = 5000;
 const LIST_MAX = 200;
-const COLUMNS = 'id, title, body';
+// 작성·수정 시각은 DB가 정한다(화면이 보낸 시각은 쓰지 않음).
+const COLUMNS = 'id, title, body, created_at, updated_at';
 
 const config = JSON.parse(readFileSync(new URL('../aleph.config.json', import.meta.url), 'utf8'));
 // 붙여넣기로 끼어든 공백·줄바꿈은 연결 오류가 되므로, 공백이 없는 값에서는 모두 제거한다.

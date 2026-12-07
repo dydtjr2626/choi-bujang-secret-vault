@@ -113,6 +113,7 @@ button.secondary:hover, button.danger:hover { background: rgba(255, 255, 255, .0
 #notes li.empty::before { background: #36516c; box-shadow: none; }
 #notes li.empty::after { content: ''; }
 #notes strong { display: block; margin: 0 56px 4px 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+#notes li > .meta { display: block; margin: 0 0 8px; font: 500 12px/1.4 var(--mono); letter-spacing: .02em; color: var(--teal); opacity: .85; }
 #notes li > span { display: block; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 #notes li form { display: grid; gap: 10px; margin: 0; }
 .actions { display: flex; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
