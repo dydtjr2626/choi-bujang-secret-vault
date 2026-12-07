@@ -93,13 +93,14 @@ async function refresh() {
     const notes = await api('/api/notes');
     showError($('note-error'), '');
     $('notes').replaceChildren(...(notes.length ? notes.map(noteItem) : [Object.assign(document.createElement('li'),
-      { textContent: '아직 메모가 없습니다. 위에서 추가해 보세요.' })]));
+      { className: 'empty', textContent: '아직 꽂힌 메모가 없습니다. 위에서 하나 남겨 보세요.' })]));
   } catch (error) {
     showError($('note-error'), describe(error));
   }
 }
 
 async function render(session) {
+  document.body.dataset.state = session ? 'in' : 'out';
   $('loading').hidden = true;
   $('signed-out').hidden = Boolean(session);
   $('signed-in').hidden = !session;
