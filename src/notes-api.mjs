@@ -7,7 +7,7 @@ import { createLoginVerifier } from './verify-login.mjs';
 // - 신원은 시작 틀의 src/verify-login.mjs가 요청 토큰으로 서버에서 직접 확인한다.
 //   브라우저가 보낸 userId·role은 쓰지 않는다.
 // - 서버 전용 키(SUPABASE_SECRET_KEY)는 이 서버 함수의 환경변수로만 쓰고 응답·로그에 내보내지 않는다.
-// - 남은 약점(4단계에서 고침): 메모 한 건을 id로 읽고·고치고·지울 때 소유자를 아직 검사하지 않는다.
+// 4단계: 한 건 조회·수정·삭제도 owner_id가 로그인한 사용자와 같은 행에만 적용한다(기본 거부).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const TITLE_MAX = 200;
@@ -119,19 +119,20 @@ export async function handleItem(request, response, deps = runtimeDeps()) {
   if (!identity) return undefined;
   const id = Array.isArray(request.query?.id) ? request.query.id[0] : request.query?.id;
   if (typeof id !== 'string' || !UUID.test(id)) return reject(response, 400, 'INVALID_ID');
+  const owner = identity.userId; // 서버가 토큰으로 확인한 값. 남의 메모는 "없음"(404)과 똑같이 응답한다.
   try {
     let result;
     if (request.method === 'GET') {
-      result = await deps.db.from('notes').select(COLUMNS).eq('id', id).maybeSingle();
+      result = await deps.db.from('notes').select(COLUMNS).eq('id', id).eq('owner_id', owner).maybeSingle();
     } else if (request.method === 'PUT') {
       const input = readJson(request);
       const fields = input && readFields(input, true);
       if (!fields || (input.id !== undefined && input.id !== id)) return reject(response, 400, 'INVALID_INPUT');
       result = await deps.db.from('notes')
         .update({ ...fields, updated_at: new Date().toISOString() })
-        .eq('id', id).select(COLUMNS).maybeSingle();
+        .eq('id', id).eq('owner_id', owner).select(COLUMNS).maybeSingle();
     } else {
-      result = await deps.db.from('notes').delete().eq('id', id).select('id').maybeSingle();
+      result = await deps.db.from('notes').delete().eq('id', id).eq('owner_id', owner).select('id').maybeSingle();
     }
     if (result.error) return unavailable(response);
     if (!result.data) return reject(response, 404, 'NOT_FOUND');

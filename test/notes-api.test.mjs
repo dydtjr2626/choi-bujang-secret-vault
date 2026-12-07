@@ -173,3 +173,25 @@ test('환경변수가 없으면 503으로 닫히고, 값은 어디에도 나오�
   assert.equal(result.status, 503);
   assert.deepEqual(result.body, { error: 'NOTES_STORE_NOT_CONFIGURED' });
 });
+
+test('4단계: 다른 사용자의 메모는 조회·수정·삭제할 수 없고 404로 "없음"처럼 보인다', async () => {
+  const { deps, db } = setup();
+  const a = await judgeToken({ identity: 'a' });
+  const b = await judgeToken({ identity: 'b' });
+  const created = await call(handleCollection, { method: 'POST', token: a, body: { title: 'A의 메모', body: '비공개' } }, deps);
+  assert.equal(created.status, 201);
+  const id = created.body.id;
+
+  const read = await call(handleItem, { token: b, query: { id } }, deps);
+  const edit = await call(handleItem, { method: 'PUT', token: b, query: { id }, body: { title: '바꿈' } }, deps);
+  const remove = await call(handleItem, { method: 'DELETE', token: b, query: { id } }, deps);
+  for (const result of [read, edit, remove]) {
+    assert.equal(result.status, 404);
+    assert.deepEqual(result.body, { error: 'NOT_FOUND' });
+  }
+  // B가 시도한 뒤에도 A의 메모는 그대로이고 A는 계속 다룰 수 있다.
+  assert.equal(db.rows.length, 1);
+  assert.equal(db.rows[0].title, 'A의 메모');
+  assert.equal((await call(handleItem, { token: a, query: { id } }, deps)).status, 200);
+  assert.equal((await call(handleItem, { method: 'DELETE', token: a, query: { id } }, deps)).status, 200);
+});

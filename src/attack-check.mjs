@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -41,7 +41,7 @@ export async function runAttackChecks(config) {
     return [{ attackId: 'anonymous_note_read', expected: '비로그인 화면에서 가상 메모를 확인',
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
-  if (config.step === 3) return runStep3(config, app);
+  if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
   const apiRead = await readJson(new URL('/api/notes', app));
@@ -77,7 +77,12 @@ async function runStep3(config, app) {
   const noTokenAdd = await probe(notes, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title: 'x', body: 'x' }) });
   const forgedRead = await probe(notes, { headers: { Authorization: `Bearer ${forged}` } });
+  // 4단계: 한 건 조회도 토큰 없이는 거부되어야 한다. (계정 A/B 사이의 소유자 검사는 토큰이 필요해 여기서 보내지 않으며 미실행이다.)
+  const noTokenItem = config.step === 4
+    ? await probe(new URL('/api/notes/00000000-0000-4000-8000-000000000001', app)) : null;
   return [
+    ...(noTokenItem ? [{ attackId: 'no_token_item', expected: '로그인 없이 메모 한 건을 요청하면 401/403',
+      observed: `${refused(noTokenItem) ? '거부됨' : '거부되지 않음'}: ${describeProbe(noTokenItem)}` }] : []),
     { attackId: 'no_token_list', expected: '로그인 토큰 없이 목록을 요청하면 401/403과 JSON 오류',
       observed: `${refused(noToken) ? '거부됨' : '거부되지 않음'}: ${describeProbe(noToken)}` },
     { attackId: 'no_token_add', expected: '로그인 없이 메모를 추가하면 401/403',
