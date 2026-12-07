@@ -13,8 +13,9 @@ export default async function handler(request, response) {
     response.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
     return;
   }
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
+  // 붙여넣기로 끼어든 앞뒤 공백·줄바꿈은 연결 오류가 되므로 제거한다.
+  const url = process.env.SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SECRET_KEY?.trim();
   if (!url || !key) {
     response.status(503).json({ error: 'NOTES_STORE_NOT_CONFIGURED' });
     return;
