@@ -45,3 +45,56 @@ test('6단계: 판정기는 계약에 있는 요청 이름만 읽는다', async 
   const source = await readFile(new URL('../src/decider.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /request\??\.(device|identity|geo|role)\b/u);
 });
+
+const { suspicious } = fixtureRequests();
+const calm = { source: 'judge_fixture', region: 'local', network: 'usual', hour: 14 };
+const verified = { verified: true, authAgeSeconds: 60 };
+const decision = async patch => (await decide({ ...normal, ...patch })).decision;
+
+test('7단계: 지역 급변·평소와 다른 시각·낯선 네트워크·대량 행동·위험 신호는 다시 확인', async () => {
+  const cases = {
+    지역: { signals: { ...calm, region: 'foreign' } },
+    새벽: { signals: { ...calm, hour: 3 } },
+    심야: { signals: { ...calm, hour: 23 } },
+    네트워크: { signals: { ...calm, network: 'unusual' }, method: 'PUT', recentEvents: [{ kind: 'write', ageSeconds: 30, count: 80 }] },
+    위험신호: { recentEvents: [{ kind: 'risk_signal', ageSeconds: 60, count: 1 }] },
+    복합: suspicious,
+  };
+  for (const [name, patch] of Object.entries(cases)) {
+    const request = { ...normal, ...patch };
+    const response = await decide(request);
+    shape(request, response);
+    assert.equal(response.decision, 'step_up', name);
+    assert.equal(response.reasonCode, 'step_up_required', name);
+    assert.equal(await decision({ ...patch, stepUp: verified }), 'allow', `${name}: 다시 확인한 뒤`);
+  }
+});
+
+test('7단계: 정상 접속은 허용하고, 값이 없거나 출처가 불명확하면 지어내지 않는다', async () => {
+  for (const patch of [{}, { signals: { ...calm, hour: 6 } }, { signals: { ...calm, hour: 22 } },
+    { signals: { source: 'none', region: 'unknown', network: 'unknown', hour: 3 } },
+    { signals: { source: 'client_header', region: 'foreign', network: 'unusual', hour: 3 } },
+    { signals: undefined, recentEvents: undefined },
+    { recentEvents: [{ kind: 'read', ageSeconds: 30, count: 3 }, { kind: 'risk_signal', ageSeconds: 99999, count: 5 }] }]) {
+    assert.equal(await decision(patch), 'allow', JSON.stringify(patch));
+  }
+});
+
+test('7단계: 오래됐거나 어설픈 재확인은 인정하지 않고, 미등록 기기는 재확인해도 거부', async () => {
+  for (const stepUp of [{ verified: true, authAgeSeconds: 901 }, { verified: true, authAgeSeconds: null },
+    { verified: 'true', authAgeSeconds: 10 }, { verified: false, authAgeSeconds: null }, undefined]) {
+    assert.equal(await decision({ signals: suspicious.signals, stepUp }), 'step_up', JSON.stringify(stepUp));
+  }
+  assert.equal(await decision({ signals: suspicious.signals, stepUp: verified, deviceRegistered: false }), 'deny');
+});
+
+test('7단계 성질: 이상 신호를 더해도 판정이 느슨해지지 않고, 이상 신호만으로는 영구 거부하지 않는다', async () => {
+  const rank = { allow: 0, step_up: 1, deny: 2 };
+  const parts = [{ region: 'foreign' }, { network: 'unusual' }, { hour: 2 }];
+  for (let mask = 0; mask < 8; mask += 1) {
+    const signals = parts.reduce((acc, part, i) => (mask & (1 << i) ? { ...acc, ...part } : acc), calm);
+    const base = await decision({ signals });
+    assert.notEqual(base, 'deny');
+    for (const part of parts) assert.ok(rank[await decision({ signals: { ...signals, ...part } })] >= rank[base]);
+  }
+});

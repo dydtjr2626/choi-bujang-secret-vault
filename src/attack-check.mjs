@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -42,7 +42,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
-  if (config.step === 6) return [...await runStep6(), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step === 6 || config.step === 7) return [...await runStep6(), ...(config.step === 7 ? await runStep7() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -106,6 +106,21 @@ async function runStep6() {
       observed: `로컬 판정기 호출: ${allowed.decision} (${allowed.reasonCode})` },
     { attackId: 'unregistered_device_local', expected: '미등록 기기의 가상 요청은 deny·device_not_registered',
       observed: `로컬 판정기 호출: ${denied.decision} (${denied.reasonCode})` },
+  ];
+}
+
+// 7단계: 가상 접속 사건을 판정기에 직접 넣는다. 실제 다시 로그인 전 차단은 확인 계약이 없어 보내지 않는다(미실행).
+async function runStep7() {
+  const { decide } = await import('./decider.mjs');
+  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
+  const { suspicious } = fixtureRequests();
+  const asked = await decide(suspicious);
+  const after = await decide({ ...suspicious, stepUp: { verified: true, authAgeSeconds: 60 } });
+  return [
+    { attackId: 'unusual_access_local', expected: '복합 이상 접속 가상 사건은 step_up',
+      observed: `로컬 판정기 호출: ${asked.decision} (${asked.reasonCode})` },
+    { attackId: 'unusual_access_verified_local', expected: '다시 확인한 같은 사건은 allow',
+      observed: `로컬 판정기 호출: ${after.decision} (${after.reasonCode})` },
   ];
 }
 
