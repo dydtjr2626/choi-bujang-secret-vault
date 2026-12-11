@@ -191,7 +191,7 @@
 ### 1~11단계 정상·금지 요청 표 만들기
 1. `db/stage12-war-log.sql`을 SQL Editor에서 한 번 실행합니다.
 2. 승인된 기기에서 "확인하고 자료실 열기" → "총점검 실행"을 누릅니다.
-3. "결과 표 복사"를 누르면 단계·구분·요청·기대·실제·요청 ID·시각 표가 복사됩니다.
+3. "결과 표 복사"를 누르면 단계·구분·요청·기대·실제·결과·요청 ID·서버 기록·시각 표가 복사됩니다. 총점검이 보내지 않는 항목은 같은 표에 "미실행"으로 남습니다.
 4. SQL Editor에서 서버 기록과 대조합니다.
    ```sql
    select at, left(request_id::text, 8) as id, method, route, status, reason from public.war_log order by at desc limit 30;
@@ -328,7 +328,7 @@
 | 8 | 공지 읽기 | 공지 쓰기·메모 목록 구역 deny, 로그인 없는 공지 401 | `node --test test/`, `npm run bundle` |
 | 9 | 정상 조회 observe | 10분 120건 초과 propose_revocation | `npm run detect:test` |
 
-12단계부터 위 표와 3·5단계 설명의 위조 토큰·원본 DB·화면 파일 점검은 `npm run bundle`이 보내지 않습니다. `npm run bundle`이 실제로 보내는 요청은 첫 화면과 로그인 없는 메모 조회(GET)뿐입니다. 표의 다른 `npm run bundle` 항목은 `not_run`으로 남으며, `node --test test/`와 화면의 "총점검 실행"으로 확인합니다.
+12단계부터 위 표와 3·5단계 설명의 위조 토큰·원본 DB·화면 파일 점검은 `npm run bundle`이 보내지 않습니다. `npm run bundle`이 실제로 보내는 요청은 첫 화면, 로그인 없는 메모 목록, 로그인 없는 메모 한 건 조회(GET)뿐입니다. 표의 다른 `npm run bundle` 항목은 `not_run`으로 남으며, `node --test test/`와 화면의 "총점검 실행"으로 확인합니다.
 
 원본 DB API는 공개 키로 직접 요청해 `notes`·`note_backups`·`note_audit` 읽기가 401, `notes` 삭제가 401인 것을 확인했습니다. 회원가입과 익명 로그인은 꺼져 있습니다.
 

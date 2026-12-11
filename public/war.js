@@ -47,6 +47,15 @@ function cases() {
   ];
 }
 
+// 총점검이 보내지 않는 것. 같은 표에 "미실행"으로 남기고 통과 건수에 넣지 않는다.
+const NOT_RUN = [
+  [4, '금지', '다른 계정의 메모 조회', '두 번째 계정이 필요'],
+  [6, '금지', '실제 미등록 기기의 접속', '판정은 가상 사건만'],
+  [7, '금지', '실제 평소와 다른 접속의 재확인', '판정은 가상 사건만'],
+  [9, '금지', '실제 접속의 탐지와 신원 회수', '반 엔진의 몫'],
+  [10, '정상', '복구 성공과 직후 확인', '자료를 바꾸므로 보내지 않음'],
+];
+
 const cell = (row, text) => row.append(Object.assign(document.createElement('td'), { textContent: String(text) }));
 function table(target, head, rows) {
   const header = document.createElement('tr');
@@ -84,9 +93,13 @@ async function run() {
     const passed = results.filter(item => item.ok).length;
     const matched = results.filter(item => match(item) === '일치').length;
     $('war-summary').textContent = `점검 ${results.length}항목 중 기대대로 ${passed}건 · 서버 기록과 일치 ${matched}건 · 커밋 ${state.commit ?? '확인 못 함'}`;
-    table($('war-live'), ['단계', '구분', '요청', '기대', '실제', '결과', '요청 ID', '서버 기록'],
-      results.map(r => [r.stage, r.kind, r.label, `${r.expected} ${r.code ?? ''}`.trim(), `${r.status} ${r.error}`.trim(),
-        r.ok ? '일치' : '다름', r.requestId.slice(0, 8) || '-', match(r)]));
+    const rows = [
+      ...results.map(r => [r.stage, r.kind, r.label, `${r.expected} ${r.code ?? ''}`.trim(), `${r.status} ${r.error}`.trim(),
+        r.ok ? '일치' : '다름', r.requestId.slice(0, 8) || '-', match(r), r.at]),
+      ...NOT_RUN.map(([stage, kind, label, why]) => [stage, kind, label, '-', why, '미실행', '-', '-', '-']),
+    ].sort((a, b) => a[0] - b[0]);
+    const head = ['단계', '구분', '요청', '기대', '실제', '결과', '요청 ID', '서버 기록'];
+    table($('war-live'), head, rows.map(row => row.slice(0, 8)));
     table($('war-virtual'), ['단계', '가상 사건', '기대', '실제'],
       state.virtual.map(v => [v.stage, v.label, v.expected, v.actual]));
     const value = v => (v ?? '확인 못 함');
@@ -95,13 +108,16 @@ async function run() {
       ['판정기 규칙', state.rules.join(', ')],
       ['승인된 기기 / 승인 대기(회수 포함)', `${value(state.devices.approved)} / ${value(state.devices.pending)}`],
       ['정책 사본 버전', state.recovery.policyVersion],
+      ['실제 접속의 탐지 사건', '미실행 (위 가상 사건만)'],
+      ['실제 신원 회수', '미실행 (반 엔진의 몫)'],
       ['메모 백업 수', value(state.recovery.backups)],
       ['감사 기록 (추가/수정/삭제/복구)', audit ? `${audit.insert} / ${audit.update} / ${audit.delete} / ${audit.restore}` : '확인 못 함'],
       ['미실행', '두 계정 사이 요청, 심판의 41종 시험, 원본 DB 직접 접근'],
     ]);
-    report = [`커밋 ${state.commit ?? '-'}`, '| 단계 | 구분 | 요청 | 기대 | 실제 | 요청 ID | 시각 |', '|---|---|---|---|---|---|---|',
-      ...results.map(r => `| ${r.stage} | ${r.kind} | ${r.label} | ${r.expected} | ${r.status} ${r.error} | ${r.requestId.slice(0, 8) || '-'} | ${r.at} |`),
-      ...state.virtual.map(v => `| ${v.stage} | 가상(API 아님) | ${v.label} | ${v.expected} | ${v.actual} | - | ${state.checkedAt} |`),
+    const line = cells => `| ${cells.join(' | ')} |`;
+    report = [`커밋 ${state.commit ?? '-'}`, line([...head, '시각']), line(Array(9).fill('---')),
+      ...rows.map(line),
+      ...state.virtual.map(v => line([v.stage, '가상(API 아님)', v.label, v.expected, v.actual, v.expected === v.actual ? '일치' : '다름', '-', '-', state.checkedAt])),
       '미실행: 두 실제 계정 사이 요청, 심판의 41종 시험, 원본 DB 직접 접근'].join('\n');
     $('war-copy').hidden = false;
   } catch (error) {
