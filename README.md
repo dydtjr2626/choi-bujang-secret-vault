@@ -197,6 +197,8 @@
    select at, left(request_id::text, 8) as id, method, route, status, reason from public.war_log order by at desc limit 30;
    ```
 
+실행 결과(2026-12-11, 작성자의 승인된 휴대폰, 커밋 `2d4d162`): 실제 요청 16건 중 기대대로 16건, 서버 기록과 일치 9건. 가상 사건 6건도 기대와 같았습니다. 나머지 7건(화면·옛 파일·로그인 상태·로그인 없는 요청)은 서버 기록 대상이 아닙니다.
+
 실행하지 않은 것: 두 실제 계정 사이의 요청, 심판의 41종 시험, 원본 DB 직접 접근. 통과로 적지 않습니다.
 
 ### 설치
