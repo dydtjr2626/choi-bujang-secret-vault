@@ -85,6 +85,9 @@ function readFields(input, partial) {
   return out;
 }
 
+// 8단계: 서버가 구역을 구별하는 자원 ID. 메모는 memo:<id>, 공지는 notice:<id>(src/notices-api.mjs).
+const withResource = row => ({ resourceId: `memo:${row.id}`, ...row });
+
 const unavailable = response => send(response, 502, { error: 'NOTES_STORE_UNAVAILABLE' });
 
 // /api/notes — GET 목록(로그인한 사용자의 메모), POST 추가
@@ -99,7 +102,7 @@ export async function handleCollection(request, response, deps = runtimeDeps()) 
       const { data, error } = await deps.db.from('notes').select(COLUMNS)
         .eq('owner_id', identity.userId).order('created_at', { ascending: true }).limit(LIST_MAX);
       if (error || !Array.isArray(data)) return unavailable(response);
-      return send(response, 200, data);
+      return send(response, 200, data.map(withResource));
     }
     const input = readJson(request);
     const fields = input && readFields(input, false);
@@ -109,7 +112,7 @@ export async function handleCollection(request, response, deps = runtimeDeps()) 
       .insert({ id, owner_id: identity.userId, ...fields }).select(COLUMNS).single();
     if (error?.code === '23505') return reject(response, 409, 'ID_ALREADY_EXISTS');
     if (error || !data) return unavailable(response);
-    return send(response, 201, data);
+    return send(response, 201, withResource(data));
   } catch {
     return unavailable(response);
   }
@@ -140,8 +143,12 @@ export async function handleItem(request, response, deps = runtimeDeps()) {
       result = await deps.db.from('notes').delete().eq('id', id).eq('owner_id', owner).select('id').maybeSingle();
     }
     if (result.error) return unavailable(response);
-    if (!result.data) return reject(response, 404, 'NOT_FOUND');
-    return send(response, 200, result.data);
+    if (!result.data) {
+      // 거부 사유는 짧게. 토큰·사용자 ID·메모 ID·본문은 남기지 않는다.
+      console.log(`ZONE_DENY memo not_owned_or_missing ${request.method}`);
+      return reject(response, 404, 'NOT_FOUND');
+    }
+    return send(response, 200, withResource(result.data));
   } catch {
     return unavailable(response);
   }

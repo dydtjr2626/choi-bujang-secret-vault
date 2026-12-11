@@ -56,7 +56,7 @@ test('7단계: 지역 급변·평소와 다른 시각·낯선 네트워크·대�
     지역: { signals: { ...calm, region: 'foreign' } },
     새벽: { signals: { ...calm, hour: 3 } },
     심야: { signals: { ...calm, hour: 23 } },
-    네트워크: { signals: { ...calm, network: 'unusual' }, method: 'PUT', recentEvents: [{ kind: 'write', ageSeconds: 30, count: 80 }] },
+    네트워크: { signals: { ...calm, network: 'unusual' }, method: 'PUT', route: 'PUT /notes/:id', recentEvents: [{ kind: 'write', ageSeconds: 30, count: 80 }] },
     위험신호: { recentEvents: [{ kind: 'risk_signal', ageSeconds: 60, count: 1 }] },
     복합: suspicious,
   };
@@ -97,4 +97,34 @@ test('7단계 성질: 이상 신호를 더해도 판정이 느슨해지지 않�
     assert.notEqual(base, 'deny');
     for (const part of parts) assert.ok(rank[await decision({ signals: { ...signals, ...part } })] >= rank[base]);
   }
+});
+
+const ask = async (service, method, path, route = path.replace(/\/[^/]+$/u, '/:id')) =>
+  (await decide({ ...normal, service, method, path, route: `${method} ${route}` })).decision;
+
+test('8단계: 구역 표에 있는 요청만 허용하고 나머지는 모두 거부', async () => {
+  for (const method of ['GET', 'PUT', 'DELETE']) assert.equal(await ask('notes', method, '/notes/demo'), 'allow', method);
+  assert.equal(await ask('notes', 'GET', '/api/notes/not-a-uuid', '/api/notes/:id'), 'allow');
+  assert.equal(await ask('notices', 'GET', '/notices', '/notices'), 'allow');
+  assert.equal(await ask('notices', 'GET', '/notices/notice-1'), 'allow');
+  assert.equal(await ask('notes', 'GET', '/notes', '/notes'), 'deny', '전체 목록');
+  assert.equal(await ask('notes', 'POST', '/notes', '/notes'), 'deny', '목록 경로 쓰기');
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    assert.equal(await ask('notices', method, '/notices/notice-1'), 'deny', `공지 ${method}`);
+    assert.equal(await ask('notices', method, '/notices', '/notices'), 'deny', `공지 ${method}`);
+  }
+  for (const method of ['GET', 'PUT']) {
+    assert.equal(await ask('notes', method, '/teacher/materials/1', '/teacher/materials/:id'), 'deny');
+    assert.equal(await ask('teacher', method, '/notes/demo'), 'deny', '다른 서비스');
+  }
+});
+
+test('8단계: 경로 속임수와 어긋난 요청은 거부', async () => {
+  for (const path of ['/notes/..', '/notes/a/b', '/notes/', '/notes/a%2f..%2fteacher', '/notes/demo?all=1', '/teacher/demo']) {
+    assert.equal(await ask('notes', 'GET', path, '/notes/:id'), 'deny', path);
+  }
+  assert.equal(await decision({ method: 'DELETE' }), 'deny', '동작과 route 불일치');
+  assert.equal(await decision({ route: undefined }), 'deny');
+  const refusedZone = await decide({ ...suspicious, path: '/notes', route: 'GET /notes' });
+  assert.deepEqual([refusedZone.decision, refusedZone.ruleIds], ['deny', ['zone_route']], '닫힌 구역은 재확인으로 열리지 않음');
 });

@@ -14,7 +14,7 @@ test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', a
   assert.deepEqual(baseline.functions, []);
   assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js']);
   // 학생이 단계를 진행하며 추가한 서버 함수. 기준표(시작 틀)는 바꾸지 않고 여기에만 적는다.
-  const addedBySteps = ['api/notes.js', 'api/session.js']; // 2단계: 서버 쪽 메모 읽기, 5단계: 서버 쪽 로그인
+  const addedBySteps = ['api/notes.js', 'api/notices.js', 'api/session.js']; // 2단계: 메모 읽기, 5단계: 로그인, 8단계: 반 공지
   assert.deepEqual(actual, [...baseline.functions, ...baseline.allowedNew, ...addedBySteps].sort());
 });
 

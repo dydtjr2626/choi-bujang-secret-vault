@@ -3,9 +3,12 @@
 //
 // 규칙 순서
 //  1. device_registered (6단계): 등록이 확인된 기기가 아니면 거부한다.
-//  2. step_up_required  (7단계): 평소와 다른 접속은 막아 버리지 않고 "다시 로그인"을 요청한다.
+//  2. zone_route        (8단계): 자료를 구역으로 나누고, 표에 적힌 서비스·동작·경로 모양만 연다.
+//     메모는 ID 하나를 고르는 경로만, 반 공지는 읽기만. 강사 자료와 알 수 없는 경로는 거부한다.
+//     메모 주인 비교는 여기서 하지 않고 자료 API(src/notes-api.mjs)가 한다.
+//  3. step_up_required  (7단계): 평소와 다른 접속은 막아 버리지 않고 "다시 로그인"을 요청한다.
 //     방금(15분 안에) 다시 확인한 접속이면 통과시킨다. 이상 신호만으로 영구 차단하지 않는다.
-export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required']);
+export const RULE_IDS = Object.freeze(['device_registered', 'zone_route', 'step_up_required']);
 
 const DEVICE_ID = /^[0-9a-f]{16}$/u;
 const FRESH_SECONDS = 900;      // 다시 로그인한 확인이 유효한 시간(계약의 상한)
@@ -13,6 +16,34 @@ const RECENT_SECONDS = 3600;    // 최근 사건으로 보는 범위
 const BURST_COUNT = 20;         // 짧은 시간에 몰린 행동으로 보는 건수
 const NIGHT_FROM = 23;          // 이 시각부터
 const NIGHT_UNTIL = 6;          // 이 시각 전까지는 평소와 다른 시각
+
+// 구역 표: 여기에 없는 것은 모두 거부한다(기본 거부).
+const ZONES = Object.freeze([
+  { zone: 'memo', services: ['notes'], methods: ['GET', 'PUT', 'DELETE'], route: '/notes/:id' },
+  { zone: 'notice', services: ['notes', 'notices'], methods: ['GET'], route: '/notices' },
+  { zone: 'notice', services: ['notes', 'notices'], methods: ['GET'], route: '/notices/:id' },
+]);
+
+const withoutApi = value => value.replace(/^\/api(?=\/)/u, '');
+
+// 경로가 route 모양과 정확히 맞는지 본다. :id 자리는 한 칸이며 ID 형식은 좁히지 않는다(경로 이탈 표기만 거부).
+function fits(path, route) {
+  const want = route.split('/');
+  const got = withoutApi(path).split('/');
+  return got.length === want.length && want.every((part, i) => (part === ':id'
+    ? got[i] !== '' && got[i] !== '.' && got[i] !== '..' && !/[?#\\]|%2f|%5c/iu.test(got[i])
+    : got[i] === part));
+}
+
+function zoneOf(request) {
+  const { service, method, route, path } = request;
+  if (typeof route !== 'string' || typeof path !== 'string') return null;
+  const space = route.indexOf(' ');
+  if (space < 0 || route.slice(0, space) !== method) return null; // 동작과 경로 모양이 어긋나면 거부
+  const shape = withoutApi(route.slice(space + 1));
+  return ZONES.find(rule => rule.services.includes(service) && rule.methods.includes(method)
+    && rule.route === shape && fits(path, rule.route))?.zone ?? null;
+}
 
 // 값이 없거나 'unknown'이면 정상도 이상도 아니다. 임의의 값을 채워 넣지 않는다.
 const differs = (value, usual) => typeof value === 'string' && value !== '' && value !== 'unknown' && value !== usual;
@@ -47,8 +78,9 @@ export async function decide(request) {
   const registered = request?.deviceRegistered === true
     && typeof request.deviceId === 'string' && DEVICE_ID.test(request.deviceId);
   if (!registered) return answer(request, 'deny', 'device_not_registered', 'device_registered');
+  if (!zoneOf(request)) return answer(request, 'deny', 'route_not_allowed', 'zone_route');
   if (anomalies(request).length && !freshlyVerified(request.stepUp)) {
     return answer(request, 'step_up', 'step_up_required', 'step_up_required');
   }
-  return answer(request, 'allow', 'approved', 'device_registered');
+  return answer(request, 'allow', 'approved', 'zone_route');
 }

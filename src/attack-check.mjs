@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7 && config.step !== 8) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -42,7 +42,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
-  if (config.step === 6 || config.step === 7) return [...await runStep6(), ...(config.step === 7 ? await runStep7() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -121,6 +121,25 @@ async function runStep7() {
       observed: `로컬 판정기 호출: ${asked.decision} (${asked.reasonCode})` },
     { attackId: 'unusual_access_verified_local', expected: '다시 확인한 같은 사건은 allow',
       observed: `로컬 판정기 호출: ${after.decision} (${after.reasonCode})` },
+  ];
+}
+
+// 8단계: 구역 규칙(로컬 판정기)과 로그인 없는 공지 요청(배포 주소). 두 계정 사이의 확인은 토큰이 필요해 미실행이다.
+async function runStep8(app) {
+  const { decide } = await import('./decider.mjs');
+  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
+  const { normal } = fixtureRequests();
+  const list = await decide({ ...normal, path: '/notes', route: 'GET /notes' });
+  const write = await decide({ ...normal, service: 'notices', method: 'PUT', path: '/notices/notice-1', route: 'PUT /notices/:id' });
+  const anonymous = await probe(new URL('/api/notices/notice-1', app), { method: 'PUT',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'x' }) });
+  return [
+    { attackId: 'memo_list_zone_local', expected: 'ID 없는 메모 목록 경로는 판정기에서 deny',
+      observed: `로컬 판정기 호출: ${list.decision} (${list.reasonCode})` },
+    { attackId: 'notice_write_zone_local', expected: '공지 수정은 판정기에서 deny',
+      observed: `로컬 판정기 호출: ${write.decision} (${write.reasonCode})` },
+    { attackId: 'notice_write_no_token', expected: '로그인 없이 공지를 수정하면 401/403',
+      observed: `${refused(anonymous) ? '거부됨' : '거부되지 않음'}: ${describeProbe(anonymous)}` },
   ];
 }
 
