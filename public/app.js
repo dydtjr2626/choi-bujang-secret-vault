@@ -8,7 +8,7 @@ let deletedId = '';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 const LOGIN_ERRORS = {
-  INVALID_CREDENTIALS: '이메일 또는 비밀번호가 맞지 않습니다.',
+  INVALID_CREDENTIALS: '이름, 이메일 또는 비밀번호가 맞지 않습니다.',
   INVALID_INPUT: '이메일과 비밀번호를 확인해 주세요.',
   EMAIL_NOT_CONFIRMED: '이메일 확인이 아직 끝나지 않았습니다.',
   RATE_LIMITED: '시도가 너무 많습니다. 잠시 뒤에 다시 해 주세요.',
@@ -227,7 +227,7 @@ async function render(session) {
   $('signed-in').hidden = !session;
   if (session) {
     email = session.email;
-    $('who').textContent = `${session.email} 로그인 중`;
+    $('who').textContent = session.name ? `${session.name} 님 로그인 중` : `${session.email} 로그인 중`;
     await showDevice();
   } else {
     closeVault();
@@ -249,7 +249,7 @@ $('login-form').addEventListener('submit', async event => {
   showError($('login-error'), '');
   try {
     const session = await api('/api/session', { method: 'POST',
-      body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+      body: JSON.stringify({ name: $('name').value.trim(), email: $('email').value.trim(), password: $('password').value }) });
     $('password').value = '';
     await render(session);
   } catch (error) {

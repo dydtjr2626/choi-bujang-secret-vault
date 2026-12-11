@@ -41,6 +41,7 @@
     <section id="signed-out" hidden aria-labelledby="login-title">
       <h2 id="login-title">출입 확인</h2>
       <form id="login-form" class="panel" autocomplete="on">
+        <label>이름 <input id="name" type="text" autocomplete="name" required maxlength="20" placeholder="처음 로그인하면 이 이름으로 등록됩니다"></label>
         <label>이메일 <input id="email" type="email" autocomplete="username" required maxlength="254"></label>
         <label>비밀번호 <input id="password" type="password" autocomplete="current-password" required maxlength="200"></label>
         <button type="submit">로그인</button>

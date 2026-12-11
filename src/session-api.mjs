@@ -63,13 +63,22 @@ function clientKey(request) {
 const setCookies = (response, cookies) => response.setHeader('Set-Cookie', cookies);
 const fail = (response, status, error) => send(response, status, { error });
 
+const NAME_MAX = 20;
+// 이름은 공백과 한글 자모 표기 차이를 정리해서 비교한다.
+const cleanName = value => (typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/gu, ' ') : '');
+// 등록 이름은 app_metadata 에 둔다. 사용자가 자기 토큰으로 바꿀 수 있는 user_metadata 는 쓰지 않는다.
+const registeredName = user => cleanName(user?.app_metadata?.display_name);
+const profile = (user, email, name = registeredName(user)) => (name ? { email, name } : { email });
+
 function readCredentials(request) {
   const input = readJson(request);
   const email = typeof input?.email === 'string' ? input.email.trim() : '';
   const password = typeof input?.password === 'string' ? input.password : '';
   if (!email || email.length > EMAIL_MAX || !/^[^\s@]+@[^\s@]+$/u.test(email)) return null;
   if (!password || password.length > PASSWORD_MAX) return null;
-  return { email, password };
+  const name = cleanName(input?.name);
+  if (name.length > NAME_MAX || /\p{Cc}/u.test(name)) return null;
+  return { email, password, name };
 }
 
 async function login(request, response, deps, limiters) {
@@ -103,7 +112,8 @@ async function login(request, response, deps, limiters) {
     if (decision?.action === 'block') response.setHeader('Retry-After', String(xdr.isBlocked(ip)));
     return fail(response, 401, 'INVALID_CREDENTIALS');
   };
-  const { data, error } = await deps.newAuthClient().auth.signInWithPassword(credentials);
+  const { email, password, name } = credentials;
+  const { data, error } = await deps.newAuthClient().auth.signInWithPassword({ email, password });
   if (error || !data?.session) {
     if (error?.code === 'invalid_credentials') return wrong();
     if (error?.code === 'email_not_confirmed') return fail(response, 403, 'EMAIL_NOT_CONFIRMED');
@@ -111,11 +121,22 @@ async function login(request, response, deps, limiters) {
     if (error?.status === 400) return wrong();
     return fail(response, 502, 'AUTH_UNAVAILABLE');
   }
+  const known = registeredName(data.user);
+  if (known && known !== name) {
+    // 비밀번호가 맞아도 이름이 다르면 만든 세션을 바로 끝내고, 틀린 로그인과 똑같이 답한다.
+    await deps.newAuthClient().auth.admin?.signOut(data.session.access_token, 'local').catch(() => null);
+    return wrong();
+  }
+  if (!known && name && data.user?.id) {
+    // 첫 로그인에 적은 이름을 등록한다. 실패해도 로그인은 되고 다음 로그인에 다시 등록한다.
+    await deps.newAuthClient().auth.admin?.updateUserById(data.user.id, { app_metadata: { display_name: name } })
+      .catch(() => null);
+  }
   await xdr.success(ip, account, sinks);
   limiters.ip.clear(ip);
   limiters.account.clear(account);
   setCookies(response, sessionCookies(data.session));
-  return send(response, 200, { email: data.user?.email ?? credentials.email });
+  return send(response, 200, profile(data.user, data.user?.email ?? email, known || name));
 }
 
 async function current(request, response, deps) {
@@ -124,13 +145,13 @@ async function current(request, response, deps) {
   if (cookies[ACCESS_COOKIE]) {
     // getUser는 Auth 서버에 직접 묻기 때문에, 로그아웃으로 끝난 세션의 토큰은 여기서 거부된다.
     const { data } = await auth.getUser(cookies[ACCESS_COOKIE]);
-    if (data?.user) return send(response, 200, { email: data.user.email });
+    if (data?.user) return send(response, 200, profile(data.user, data.user.email));
   }
   if (cookies[REFRESH_COOKIE]) {
     const { data } = await auth.refreshSession({ refresh_token: cookies[REFRESH_COOKIE] });
     if (data?.session && data.user) {
       setCookies(response, sessionCookies(data.session));
-      return send(response, 200, { email: data.user.email });
+      return send(response, 200, profile(data.user, data.user.email));
     }
   }
   if (cookies[ACCESS_COOKIE] || cookies[REFRESH_COOKIE]) setCookies(response, clearedCookies());
