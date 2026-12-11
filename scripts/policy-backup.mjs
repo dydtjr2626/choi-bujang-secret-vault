@@ -1,11 +1,14 @@
 // 10단계: 안전 정책 사본. 실제 운영 정책은 건드리지 않고 시험 사본에서만 침공과 복원을 흉내 낸다.
 //   node scripts/policy-backup.mjs snapshot   지금 정책의 사본과 해시를 backup/policy/ 에 만든다
 //   node scripts/policy-backup.mjs verify     사본이 해시와 맞는지, 지금 정책과 같은지 본다
+//   node scripts/policy-backup.mjs testcopy <폴더>          저장소 밖에 시험용 정책 사본을 만든다
+//   node scripts/policy-backup.mjs restore <폴더>           사본 검증 후 버전과 바뀔 항목만 보여 준다
+//   node scripts/policy-backup.mjs restore <폴더> --apply   사본을 다시 읽어 검증한 뒤 그 폴더를 복원한다
 //   node scripts/policy-backup.mjs rehearse   시험 사본을 일부러 바꾸고 → 차이 표시 → 복원 → 재확인
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fixtureRequests } from './fixture-7.mjs';
 
@@ -36,13 +39,47 @@ export async function snapshot(dir = SNAPSHOT) {
 
 // 사본이 없거나 해시가 다르면 예외를 던져 복원을 중단시킨다.
 export async function loadVerified(dir = SNAPSHOT) {
-  const manifest = JSON.parse(await read(join(dir, 'manifest.json')));
+  const readCopy = async name => {
+    try { return await read(join(dir, name)); }
+    catch { throw new Error(`사본이 없습니다: ${name} — 복원을 중단합니다.`); }
+  };
+  const manifest = JSON.parse(await readCopy('manifest.json'));
   const files = {};
   for (const name of FILES) {
-    files[name] = await read(join(dir, name));
+    files[name] = await readCopy(name);
     if (sha256(files[name]) !== manifest.hashes?.[name]) throw new Error(`사본 해시 불일치: ${name} — 복원을 중단합니다.`);
   }
-  return { version: manifest.version, files };
+  const version = sha256(JSON.stringify(Object.fromEntries(FILES.map(name => [name, manifest.hashes[name]])))).slice(0, 12);
+  if (version !== manifest.version) throw new Error('사본 버전 불일치 — 복원을 중단합니다.');
+  return { version, files };
+}
+
+// 시험 사본 폴더 하나를 복원한다. 저장소 안(실제 정책)은 거부한다.
+export async function restorePolicy(target, { apply = false, from = SNAPSHOT, log = () => {} } = {}) {
+  const inside = relative(ROOT, resolve(target));
+  if (!inside.startsWith('..') && !isAbsolute(inside)) throw new Error('저장소 안의 실제 정책은 복원 대상이 아닙니다.');
+  const first = await loadVerified(from);
+  const readTarget = async () => Object.fromEntries(await Promise.all(
+    FILES.map(async name => [name, await read(join(target, name)).catch(() => '')])));
+  const changes = differences(first.files, await readTarget());
+  log(`복원할 버전 ${first.version} · 바뀔 항목 ${changes.length}건`);
+  for (const c of changes) log(`  ${c.file}:${c.line}\n    지금  ${c.now}\n    복원  ${c.safe}`);
+  if (!apply || !changes.length) return { version: first.version, changes: changes.length, applied: false };
+
+  const again = await loadVerified(from); // 쓰기 직전에 사본을 다시 읽어 검증한다.
+  if (again.version !== first.version) throw new Error('확인한 뒤 사본이 바뀌었습니다 — 복원을 중단합니다.');
+  for (const name of new Set(changes.map(c => c.file))) await writeFile(join(target, name), again.files[name]);
+  if (differences(again.files, await readTarget()).length) throw new Error('복원 결과가 사본과 다릅니다.');
+  await appendFile(join(target, 'audit.log'), `restored ${again.version}\n`);
+  return { version: again.version, changes: changes.length, applied: true };
+}
+
+export async function testCopy(target) {
+  const inside = relative(ROOT, resolve(target));
+  if (!inside.startsWith('..') && !isAbsolute(inside)) throw new Error('시험 사본은 저장소 밖에 만들어 주세요.');
+  const policy = await currentPolicy();
+  await mkdir(target, { recursive: true });
+  for (const name of FILES) await writeFile(join(target, name), policy[name]);
 }
 
 export function differences(expected, actual) {
@@ -77,16 +114,9 @@ export async function rehearse(log = line => process.stdout.write(`${line}\n`)) 
     await writeFile(join(work, 'decider.mjs'), tampered);
     log(`침공 뒤: ${await noticeWrite(work, 'b')}`);
 
-    const now = {};
-    for (const name of FILES) now[name] = await read(join(work, name));
-    const changes = differences(files, now);
-    log(`복원할 버전 ${version} · 바뀔 항목 ${changes.length}건`);
-    for (const c of changes) log(`  ${c.file}:${c.line}\n    지금  ${c.now}\n    복원  ${c.safe}`);
-
-    for (const name of new Set(changes.map(c => c.file))) await writeFile(join(work, name), files[name]);
-    await appendFile(audit, `restored ${version}\n`);
+    const { changes } = await restorePolicy(work, { apply: true, log });
     log(`복원 뒤: ${await noticeWrite(work, 'c')} · 감사 기록 ${(await read(audit)).trim().split('\n').length}줄 보존`);
-    return changes.length;
+    return changes;
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -101,8 +131,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const changes = differences(files, await currentPolicy());
       process.stdout.write(`사본 ${version} 해시 확인 · 지금 정책과 다른 줄 ${changes.length}건\n`);
       if (changes.length) process.exitCode = 1;
+    } else if (command === 'testcopy' && process.argv[3]) {
+      await testCopy(process.argv[3]);
+      process.stdout.write('시험 사본을 만들었습니다.\n');
+    } else if (command === 'restore' && process.argv[3]) {
+      const result = await restorePolicy(process.argv[3], { apply: process.argv.includes('--apply'),
+        log: line => process.stdout.write(`${line}\n`) });
+      process.stdout.write(result.applied ? '복원하고 사본과 같은지 확인했습니다.\n' : '바꾼 파일 없음 (복원하려면 --apply)\n');
     } else if (command === 'rehearse') await rehearse();
-    else throw new Error('snapshot | verify | rehearse 중 하나를 적어 주세요.');
+    else throw new Error('snapshot | verify | testcopy <폴더> | restore <폴더> [--apply] | rehearse');
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;

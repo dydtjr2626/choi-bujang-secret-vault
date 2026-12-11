@@ -49,6 +49,7 @@ test('10단계: 변조한 B 메모 한 건만 사본과 같은 ID·소유자·�
   assert.equal(out.status, 200);
   assert.deepEqual([out.body.id, out.body.title, out.body.body], [NOTE, '원본', '원래 내용']);
   assert.equal(out.body.contentSha256, contentHash('원본', '원래 내용'));
+  assert.deepEqual(out.body.verified, { id: true, ownerId: true, contentSha256: true });
   assert.equal(db.tables.notes[0].owner_id, B);
   assert.equal(db.tables.notes[1].body, '그대로');
   assert.deepEqual(db.tables.note_audit.map(a => a.action), ['insert', 'restore']);
@@ -73,4 +74,25 @@ test('10단계: 로그인 없음·남의 메모·깨진 사본·GET은 아무것
   assert.equal((await restore(db, 'b')).body.error, 'BACKUP_HASH_MISMATCH');
   assert.equal(db.tables.notes[0].body, '바뀐 내용');
   assert.equal(db.tables.note_audit.length, 1);
+});
+
+test('10단계: 복구 뒤 소유자나 내용이 사본과 다르면 성공이라고 답하지 않는다', async () => {
+  for (const [change, key] of [[{ owner_id: A }, 'ownerId'], [{ body: '끼어든 변조' }, 'contentSha256']]) {
+    const db = fakeDb();
+    const from = db.deps.db.from;
+    // 쓰기 직후 누군가 메모를 다시 바꾼 상황을 흉내 낸다.
+    db.deps.db.from = name => {
+      if (name === 'note_audit') return from(name);
+      const query = from(name);
+      const update = query.update;
+      query.update = values => { const next = update(values); const done = next.maybeSingle;
+        next.maybeSingle = async () => { const result = await done(); Object.assign(db.tables.notes[0], change); return result; };
+        return next; };
+      return query;
+    };
+    const out = await restore(db, 'b');
+    assert.equal(out.status, 409);
+    assert.equal(out.body.error, 'RESTORE_NOT_VERIFIED');
+    assert.equal(out.body.verified[key], false);
+  }
 });

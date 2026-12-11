@@ -181,23 +181,48 @@
 
 ### 메모 한 건 복구
 - 서비스·경로: `notes` · `POST /api/notes/:id/restore` (로그인 필요, 본인 메모만)
-- 사본: `db/stage10-backup.sql`을 Supabase SQL Editor에서 한 번 실행하면, 메모가 **처음 저장될 때의 내용**이 `note_backups`에 남습니다. 서버 키도 이 사본을 고치거나 지울 수 없어 변조가 사본까지 번지지 않습니다.
-- 복구는 ID·소유자·내용 SHA-256을 대조합니다. 해시가 틀리면 멈추고, 다른 메모와 감사 기록(`note_audit`, 추가만 가능)은 그대로입니다. 요청 본문은 읽지 않습니다.
-- 자체 시험의 대상 ID(가짜 DB): `00000000-0000-4000-8000-0000000000b1`. 실제 시험 계정 B는 만들지 않았습니다.
+- 사본: `db/stage10-backup.sql`을 Supabase SQL Editor에서 한 번 실행하면, 메모가 **처음 저장될 때의 내용**이 `note_backups`에 ID·소유자·내용 SHA-256과 함께 남습니다. 서버 키도 이 사본을 고치거나 지울 수 없습니다.
+
+절차 (지정한 한 건만)
+1. 복구할 메모의 ID 하나를 정합니다.
+2. 로그인한 화면의 개발자 도구 콘솔에서 그 한 건에 POST를 보냅니다. 요청 본문은 보내지 않으며, 보내도 서버가 읽지 않습니다.
+   ```js
+   await (await fetch('/api/notes/<메모-ID>/restore', { method: 'POST', headers: { 'X-Vault-Request': '1' } })).json();
+   ```
+3. 서버는 복구 **전에** 사본의 ID·소유자·내용 해시를 확인합니다. 사본이 없으면 404, 해시가 틀리면 409 `BACKUP_HASH_MISMATCH`로 멈추고 아무것도 바꾸지 않습니다.
+4. 복구 **후에** 메모와 사본을 다시 읽어 세 값을 각각 대조합니다. 응답의 `verified`가 `{ id: true, ownerId: true, contentSha256: true }`여야 성공이며, 하나라도 다르면 409 `RESTORE_NOT_VERIFIED`입니다.
+5. 운영자가 DB에서 직접 대조할 때는 SQL Editor에서 실행합니다. 세 열이 모두 true여야 합니다.
+   ```sql
+   select n.id = b.note_id as id_ok, n.owner_id = b.owner_id as owner_ok,
+     encode(sha256(convert_to(n.title || E'\n' || n.body, 'UTF8')), 'hex') = b.content_sha256 as hash_ok
+   from public.notes n join public.note_backups b on b.note_id = n.id
+   where n.id = '<메모-ID>';
+   ```
+6. 다른 메모와 감사 기록(`note_audit`, 추가만 가능)은 그대로입니다.
+
 - 한계: 사본은 처음 저장한 내용이라, 정상으로 고친 메모도 복구하면 처음 내용으로 돌아갑니다.
 
 ### 안전 정책 복원
-안전 정책 = `src/decider.mjs` + `allowedRoutes` + `db/access-policy.sql`. 사본과 해시는 `backup/policy/`에 있습니다.
-1. `node scripts/policy-backup.mjs verify` — 사본 해시와 지금 정책 비교
-2. `node scripts/policy-backup.mjs rehearse` — 시험 사본을 일부러 바꾸고, 바뀔 줄을 보여 준 뒤 복원. 실제 정책은 건드리지 않습니다.
+안전 정책 = `src/decider.mjs` + `allowedRoutes` + `db/access-policy.sql`. 검증용 사본과 버전·해시는 `backup/policy/`에 있습니다. 복원 명령은 **저장소 밖의 시험 사본에만** 동작하고 실제 운영 정책은 거부합니다.
+
+1. 시험 사본 만들기: `node scripts/policy-backup.mjs testcopy ../policy-test` 뒤에 그 폴더의 파일을 일부러 한 줄 바꿉니다.
+2. 확인(바꾸지 않음): `node scripts/policy-backup.mjs restore ../policy-test` — 사본을 읽어 해시와 버전을 검증하고, **복원할 버전과 바뀔 항목**을 보여 줍니다.
+3. 복원: `node scripts/policy-backup.mjs restore ../policy-test --apply` — 쓰기 직전에 사본을 **다시 읽어** 검증하고, 복원 뒤 사본과 같은지 대조합니다. 감사 기록 `audit.log`는 덧붙이기만 합니다.
+
+**중단 조건**: 사본 파일이나 manifest가 없을 때, 해시나 버전이 다를 때, 확인한 뒤 사본이 바뀌었을 때는 오류를 내고 **복원하지 않습니다**.
+
+한 번에 흉내 내기: `node scripts/policy-backup.mjs rehearse`
+
+### 실행한 것과 미실행
+- 실행(2026-12-11): 로그인한 계정 한 개로 실제 DB에서 메모 변조→복구, 삭제→복구를 확인했습니다(처음 내용, 같은 ID). 이 때는 복구 후 ID·소유자 재대조를 넣기 전이었습니다.
+- 실행: `node --test test/`(가짜 DB의 B 메모 `00000000-0000-4000-8000-0000000000b1`, 정책 복원 중단 조건 포함)
+- **미실행**: 위 5번 SQL 대조, 두 실제 계정 사이의 요청
 
 ### 복구 뒤 1~9단계 재확인 순서
 1. `npm run decider:test`, `npm run fixture:7`, `npm run detect:test`
 2. `node --test test/`
 3. `npm run bundle` (배포 주소에 로그인 없는 요청·위조 토큰·화면 파일 점검)
 4. 화면에서 로그인 → 내 메모가 보이는지 확인
-
-두 실제 계정 사이의 요청과 실제 DB에서의 복구는 직접 실행하기 전까지 **미실행**입니다.
 
 ## XDR 작전 01~06: 최 부장 PC 되찾기
 

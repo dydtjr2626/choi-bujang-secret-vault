@@ -26,12 +26,15 @@ export async function handleRestore(request, response, deps = runtimeDeps()) {
   const unavailable = () => send(response, 502, { error: 'NOTES_STORE_UNAVAILABLE' });
 
   try {
-    const backup = await deps.db.from('note_backups').select('title, body, content_sha256, created_at')
+    const backup = await deps.db.from('note_backups').select('note_id, owner_id, title, body, content_sha256, created_at')
       .eq('note_id', id).eq('owner_id', owner).maybeSingle();
     if (backup.error) return unavailable();
     if (!backup.data) return send(response, 404, { error: 'NOT_FOUND' }); // 남의 메모는 "없음"과 같다.
     const { title, body, content_sha256: expected, created_at: createdAt } = backup.data;
-    if (contentHash(title, body) !== expected) return send(response, 409, { error: 'BACKUP_HASH_MISMATCH' });
+    // 사본의 ID·소유자·내용 해시가 모두 맞을 때만 복원을 시작한다.
+    if (backup.data.note_id !== id || backup.data.owner_id !== owner || contentHash(title, body) !== expected) {
+      return send(response, 409, { error: 'BACKUP_HASH_MISMATCH' });
+    }
 
     const current = await deps.db.from('notes').select('owner_id').eq('id', id).maybeSingle();
     if (current.error) return unavailable();
@@ -43,13 +46,25 @@ export async function handleRestore(request, response, deps = runtimeDeps()) {
       : await deps.db.from('notes').insert({ id, owner_id: owner, title, body, created_at: createdAt })
         .select('id, title, body, created_at, updated_at').single();
     if (write.error || !write.data) return unavailable();
-    if (contentHash(write.data.title, write.data.body) !== expected) return send(response, 409, { error: 'RESTORE_NOT_VERIFIED' });
+    // 복구한 뒤 메모와 사본을 둘 다 다시 읽어 ID·소유자·내용 해시를 대조한다.
+    const stored = await deps.db.from('notes').select('id, owner_id, title, body').eq('id', id).maybeSingle();
+    const copy = await deps.db.from('note_backups').select('note_id, owner_id, content_sha256').eq('note_id', id).maybeSingle();
+    if (stored.error || copy.error) return unavailable();
+    const verified = {
+      id: stored.data?.id === copy.data?.note_id,
+      ownerId: stored.data?.owner_id === copy.data?.owner_id,
+      contentSha256: Boolean(stored.data) && contentHash(stored.data.title, stored.data.body) === copy.data?.content_sha256,
+    };
+    if (!verified.id || !verified.ownerId || !verified.contentSha256) {
+      return send(response, 409, { error: 'RESTORE_NOT_VERIFIED', verified });
+    }
 
     // 감사 기록은 덧붙이기만 한다. 기록 실패가 복구 결과를 숨기지는 않되 응답에 알린다.
     const audit = await deps.db.from('note_audit')
       .insert({ action: 'restore', note_id: id, owner_id: owner, content_sha256: expected });
-    return send(response, 200, { resourceId: `memo:${id}`, ...write.data, restored: true,
-      contentSha256: expected, audited: !audit.error });
+    const { id: noteId, title: noteTitle, body: noteBody, created_at, updated_at } = write.data;
+    return send(response, 200, { resourceId: `memo:${id}`, id: noteId, title: noteTitle, body: noteBody,
+      created_at, updated_at, restored: true, contentSha256: expected, verified, audited: !audit.error });
   } catch {
     return unavailable();
   }
