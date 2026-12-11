@@ -104,13 +104,11 @@ button.secondary:hover, button.danger:hover { background: rgba(255, 255, 255, .0
 /* 메모 카드 */
 #notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; counter-reset: card; }
 #notes li {
-  position: relative; counter-increment: card; padding: 18px 18px 14px 20px;
+  position: relative; counter-increment: card; padding: 18px 18px 14px;
   background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-radius: 14px;
 }
-#notes li::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--teal); box-shadow: 0 0 10px rgba(62, 224, 207, .6); }
 #notes li::after { content: 'No. ' counter(card, decimal-leading-zero); position: absolute; top: 14px; right: 16px; font: 700 12px var(--mono); letter-spacing: .1em; color: var(--muted); }
 #notes li.empty { color: var(--muted); border-style: dashed; background: transparent; }
-#notes li.empty::before { background: #36516c; box-shadow: none; }
 #notes li.empty::after { content: ''; }
 #notes strong { display: block; margin: 0 56px 4px 0; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 #notes li > .meta { display: block; margin: 0 0 8px; font: 500 12px/1.4 var(--mono); letter-spacing: .02em; color: var(--teal); opacity: .85; }
