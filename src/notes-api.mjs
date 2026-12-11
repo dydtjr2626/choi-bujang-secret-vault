@@ -113,6 +113,7 @@ export async function handleCollection(request, response, deps = runtimeDeps()) 
     // 지워진 남의 메모 ID를 다시 써서 그 사람의 복구를 막지 못하게, 백업 주인이 다르면 "이미 있음"으로 답한다.
     if (input.id !== undefined) {
       const kept = await deps.db.from('note_backups').select('owner_id').eq('note_id', id).maybeSingle();
+      if (kept.error) return unavailable(response); // 확인하지 못하면 만들지 않는다.
       if (kept.data?.owner_id && kept.data.owner_id !== identity.userId) return reject(response, 409, 'ID_ALREADY_EXISTS');
     }
     const { data, error } = await deps.db.from('notes')

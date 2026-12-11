@@ -32,7 +32,9 @@ export async function handleRestore(request, response, deps = runtimeDeps()) {
     if (!backup.data) return send(response, 404, { error: 'NOT_FOUND' }); // 남의 메모는 "없음"과 같다.
     const { title, body, content_sha256: expected, created_at: createdAt } = backup.data;
     // 사본의 ID·소유자·내용 해시가 모두 맞을 때만 복원을 시작한다.
-    if (backup.data.note_id !== id || backup.data.owner_id !== owner || contentHash(title, body) !== expected) {
+    // 해시 입력이 "제목 + 줄바꿈 + 본문"이므로, 제목에 줄바꿈이 있는 사본은 경계를 믿을 수 없어 쓰지 않는다.
+    if (title.includes(String.fromCharCode(10)) || title.includes(String.fromCharCode(13))
+        || backup.data.note_id !== id || backup.data.owner_id !== owner || contentHash(title, body) !== expected) {
       return send(response, 409, { error: 'BACKUP_HASH_MISMATCH' });
     }
 

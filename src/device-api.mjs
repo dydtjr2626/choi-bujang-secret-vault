@@ -226,6 +226,11 @@ export async function handleDevice(request, response, deps = runtimeDeps()) {
       const opened = await deps.db.from('app_sessions').insert({ session_id: sessionId, owner_id: owner,
         device_id: found.device_id, public_key: sessionKey, expires_at: expiresAt });
       if (opened.error) return unavailable();
+      // 세션을 만드는 사이에 승인이 회수됐을 수 있다. 만든 뒤 다시 확인하고, 아니면 세션 번호를 알려 주지 않는다.
+      const still = await deps.db.from('devices').select('approved')
+        .eq('device_id', found.device_id).eq('owner_id', owner).maybeSingle();
+      if (still.error) return unavailable();
+      if (still.data?.approved !== true) return send(response, 403, { error: 'DEVICE_NOT_APPROVED' });
       return send(response, 200, { sessionId, expiresAt, deviceId: found.device_id });
     }
     return send(response, 400, { error: 'INVALID_INPUT' });

@@ -168,3 +168,15 @@ test('같은 확인 챌린지로는 앱 세션을 한 번만 연다', async () =
   assert.deepEqual([again.status, again.body.error], [403, 'CHALLENGE_INVALID']);
   assert.equal(deps.tables.app_sessions.length, 1);
 });
+
+test('세션을 만드는 사이에 승인이 회수되면 세션 번호를 주지 않는다', async () => {
+  const deps = fakeDeps();
+  const device = authenticator();
+  await call(handleDevice, deps, { method: 'POST', body: device.register });
+  deps.tables.devices[0].approved = true;
+  const challenge = (await call(handleDevice, deps)).body.challenge;
+  const push = deps.tables.app_sessions.push.bind(deps.tables.app_sessions);
+  deps.tables.app_sessions.push = row => { deps.tables.devices[0].approved = false; return push(row); };
+  const out = await call(handleDevice, deps, { method: 'POST', body: device.assert(challenge, appKey().jwk) });
+  assert.deepEqual([out.status, out.body.error, out.body.sessionId], [403, 'DEVICE_NOT_APPROVED', undefined]);
+});
