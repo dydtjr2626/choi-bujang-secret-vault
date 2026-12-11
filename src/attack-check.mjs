@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7 && config.step !== 8) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7 && config.step !== 8 && config.step !== 9) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -42,7 +42,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
-  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...(config.step >= 9 ? await runStep9() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -140,6 +140,19 @@ async function runStep8(app) {
       observed: `로컬 판정기 호출: ${write.decision} (${write.reasonCode})` },
     { attackId: 'notice_write_no_token', expected: '로그인 없이 공지를 수정하면 401/403',
       observed: `${refused(anonymous) ? '거부됨' : '거부되지 않음'}: ${describeProbe(anonymous)}` },
+  ];
+}
+
+// 9단계: 가상 사건을 탐지 함수에 직접 넣는다. 실제 접속 회수는 반 엔진의 몫이라 보내지 않는다(미실행).
+async function runStep9() {
+  const { detect } = await import('./detect.mjs');
+  const reads = count => Array.from({ length: count }, (_, i) => ({
+    at: new Date(Date.UTC(2026, 9, 1) + i * 1000).toISOString(), method: 'GET', identity: { sub: 'learner_fixture' } }));
+  return [
+    { attackId: 'burst_read_local', expected: '10분 안 121건 조회는 propose_revocation',
+      observed: `로컬 탐지 호출: ${detect(reads(121)).action}` },
+    { attackId: 'normal_read_local', expected: '120건 이하 조회는 observe',
+      observed: `로컬 탐지 호출: ${detect(reads(120)).action}` },
   ];
 }
 
