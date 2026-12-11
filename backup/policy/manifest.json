@@ -1,0 +1,8 @@
+{
+  "version": "249de1aa7207",
+  "hashes": {
+    "decider.mjs": "0c515e44b2b136cdf92f67123e61402c3317885ae9689861011af9c892a2b865",
+    "allowed-routes.json": "95b7845696d0162c8d061f4d1a31e3e43199477a2913baab415ef52ff37134ae",
+    "access-policy.sql": "52e07508a38205f13c6abfc7ea7a574d6a50ce07fb4d92386fbfd30dbafeca33"
+  }
+}

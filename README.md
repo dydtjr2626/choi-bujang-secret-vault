@@ -167,7 +167,7 @@
 - 확인: `npm run decider:test`, `node --test test/decider.test.mjs test/notices-api.test.mjs`
 - 한계: 강사 역할을 확인할 방법이 없어 공지를 고치는 관리 경로는 만들지 않았습니다. 공지는 코드에 적은 가상 문장입니다. 두 계정 사이의 실제 요청은 이 점검에서 보내지 않았습니다.
 
-## 9단계: 도플갱어를 찾고 권한을 거둡니다 (현재 단계)
+## 9단계: 도플갱어를 찾고 권한을 거둡니다
 
 `src/detect.mjs`의 규칙 `burst_read`: 같은 가명 사용자의 `GET`이 어느 10분 구간에서든 120건을 **넘으면** `{ action: 'propose_revocation', reasonCode: 'burst_read', subject }`, 아니면 `{ action: 'observe' }`입니다.
 
@@ -176,6 +176,28 @@
 - 확인: `npm run detect:test`, `node --test test/detect.test.mjs`(600초 경계, 사용자 섞임, 순서 뒤섞임, 단순 계산과의 무작위 비교)
 - 탐지까지 걸린 시간 보기: `node scripts/detect-timeline.mjs`
 - **한계**: 10분에 120건 이하로 천천히 긁으면 잡히지 않습니다. 반 엔진의 사건 전달·접속 회수가 실제로 연결된 것은 확인하지 않았습니다.
+
+## 10단계: 백업에서 자료실을 되살립니다 (현재 단계)
+
+### 메모 한 건 복구
+- 서비스·경로: `notes` · `POST /api/notes/:id/restore` (로그인 필요, 본인 메모만)
+- 사본: `db/stage10-backup.sql`을 Supabase SQL Editor에서 한 번 실행하면, 메모가 **처음 저장될 때의 내용**이 `note_backups`에 남습니다. 서버 키도 이 사본을 고치거나 지울 수 없어 변조가 사본까지 번지지 않습니다.
+- 복구는 ID·소유자·내용 SHA-256을 대조합니다. 해시가 틀리면 멈추고, 다른 메모와 감사 기록(`note_audit`, 추가만 가능)은 그대로입니다. 요청 본문은 읽지 않습니다.
+- 자체 시험의 대상 ID(가짜 DB): `00000000-0000-4000-8000-0000000000b1`. 실제 시험 계정 B는 만들지 않았습니다.
+- 한계: 사본은 처음 저장한 내용이라, 정상으로 고친 메모도 복구하면 처음 내용으로 돌아갑니다.
+
+### 안전 정책 복원
+안전 정책 = `src/decider.mjs` + `allowedRoutes` + `db/access-policy.sql`. 사본과 해시는 `backup/policy/`에 있습니다.
+1. `node scripts/policy-backup.mjs verify` — 사본 해시와 지금 정책 비교
+2. `node scripts/policy-backup.mjs rehearse` — 시험 사본을 일부러 바꾸고, 바뀔 줄을 보여 준 뒤 복원. 실제 정책은 건드리지 않습니다.
+
+### 복구 뒤 1~9단계 재확인 순서
+1. `npm run decider:test`, `npm run fixture:7`, `npm run detect:test`
+2. `node --test test/`
+3. `npm run bundle` (배포 주소에 로그인 없는 요청·위조 토큰·화면 파일 점검)
+4. 화면에서 로그인 → 내 메모가 보이는지 확인
+
+두 실제 계정 사이의 요청과 실제 DB에서의 복구는 직접 실행하기 전까지 **미실행**입니다.
 
 ## XDR 작전 01~06: 최 부장 PC 되찾기
 

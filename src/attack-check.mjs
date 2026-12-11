@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7 && config.step !== 8 && config.step !== 9) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7 && config.step !== 8 && config.step !== 9 && config.step !== 10) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -42,7 +42,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
-  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...(config.step >= 9 ? await runStep9() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...(config.step >= 9 ? await runStep9() : []), ...(config.step >= 10 ? await runStep10(app) : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -153,6 +153,20 @@ async function runStep9() {
       observed: `로컬 탐지 호출: ${detect(reads(121)).action}` },
     { attackId: 'normal_read_local', expected: '120건 이하 조회는 observe',
       observed: `로컬 탐지 호출: ${detect(reads(120)).action}` },
+  ];
+}
+
+// 10단계: 로그인 없는 복구 요청(배포 주소)과 시험 사본의 정책 복원(로컬).
+async function runStep10(app) {
+  const { rehearse } = await import('../scripts/policy-backup.mjs');
+  const anonymous = await probe(new URL('/api/notes/00000000-0000-4000-8000-000000000001/restore', app), { method: 'POST' });
+  const lines = [];
+  await rehearse(line => lines.push(line));
+  return [
+    { attackId: 'restore_no_token', expected: '로그인 없이 복구를 요청하면 401/403',
+      observed: `${refused(anonymous) ? '거부됨' : '거부되지 않음'}: ${describeProbe(anonymous)}` },
+    { attackId: 'policy_rehearsal_local', expected: '시험 사본의 변조를 검증한 사본으로 되돌림',
+      observed: (lines.at(-1) ?? '결과 없음').slice(0, 280) },
   ];
 }
 

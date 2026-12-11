@@ -106,6 +106,8 @@ test('8단계: 구역 표에 있는 요청만 허용하고 나머지는 모두 �
   for (const method of ['GET', 'PUT', 'DELETE']) assert.equal(await ask('notes', method, '/notes/demo'), 'allow', method);
   assert.equal(await ask('notes', 'GET', '/api/notes/not-a-uuid', '/api/notes/:id'), 'allow');
   assert.equal(await ask('notices', 'GET', '/notices', '/notices'), 'allow');
+  assert.equal(await ask('notes', 'POST', '/notes/demo/restore', '/notes/:id/restore'), 'allow');
+  assert.equal(await ask('notes', 'GET', '/notes/demo/restore', '/notes/:id/restore'), 'deny');
   assert.equal(await ask('notices', 'GET', '/notices/notice-1'), 'allow');
   assert.equal(await ask('notes', 'GET', '/notes', '/notes'), 'deny', '전체 목록');
   assert.equal(await ask('notes', 'POST', '/notes', '/notes'), 'deny', '목록 경로 쓰기');

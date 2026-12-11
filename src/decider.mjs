@@ -20,6 +20,7 @@ const NIGHT_UNTIL = 6;          // 이 시각 전까지는 평소와 다른 시�
 // 구역 표: 여기에 없는 것은 모두 거부한다(기본 거부).
 const ZONES = Object.freeze([
   { zone: 'memo', services: ['notes'], methods: ['GET', 'PUT', 'DELETE'], route: '/notes/:id' },
+  { zone: 'memo', services: ['notes'], methods: ['POST'], route: '/notes/:id/restore' }, // 10단계 복구
   { zone: 'notice', services: ['notes', 'notices'], methods: ['GET'], route: '/notices' },
   { zone: 'notice', services: ['notes', 'notices'], methods: ['GET'], route: '/notices/:id' },
 ]);
