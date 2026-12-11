@@ -70,6 +70,7 @@ function table(target, head, rows) {
 let report = '';
 async function run() {
   $('war-run').disabled = true;
+  resetWarRoom(); // 이번 실행이 실패해도 지난 표·복사 내용이 남지 않게 먼저 지운다.
   $('war-summary').textContent = '실제 요청을 보내는 중';
   try {
     const results = [];
@@ -90,6 +91,8 @@ async function run() {
       return row.status === item.status && row.reason === item.error.slice(0, 40) ? '일치' : '불일치';
     };
 
+    // 기록에 남아야 하는 요청은 서버 기록까지 맞아야 "기대대로"로 센다.
+    for (const item of results) if (item.logged && match(item) !== '일치') item.ok = false;
     const passed = results.filter(item => item.ok).length;
     const matched = results.filter(item => match(item) === '일치').length;
     $('war-summary').textContent = `점검 ${results.length}항목 중 기대대로 ${passed}건 · 서버 기록과 일치 ${matched}건 · 커밋 ${state.commit ?? '확인 못 함'}`;

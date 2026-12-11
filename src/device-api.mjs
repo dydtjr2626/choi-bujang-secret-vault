@@ -120,7 +120,7 @@ export async function checkDevice(request, identity, deps, now = Date.now()) {
 
 // 12단계: 가린 서버 기록. 경로의 ID는 :id 로 바꾸고 본문·토큰은 남기지 않는다.
 // 로그인하지 않은 요청은 저장하지 않는다(익명 요청으로 DB를 채우지 못하게).
-const shape = url => new URL(url ?? '/', APP).pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/giu, ':id').slice(0, 80);
+const shape = url => new URL(url ?? '/', APP).pathname.replace(/^(\/api\/(?:notes|notices)\/)[^/]+/u, '$1:id').slice(0, 80);
 
 async function record(deps, row) {
   let timer;
@@ -137,7 +137,9 @@ export function withDevice(handler) {
     try { identity = deps && await deps.verify(bearerFrom(request)); } catch { identity = null; }
     const requestId = randomUUID();
     response.setHeader('X-Request-Id', requestId);
-    if (!identity) return handler(request, response, deps);
+    // 신원은 여기서 한 번만 확인하고 같은 결과를 넘긴다. 두 번째 확인만 성공해 서명 검사를 건너뛰는 일이 없게 한다.
+    const checked = deps && { ...deps, verify: async () => identity };
+    if (!identity) return handler(request, response, checked);
     const note = (status, reason) => record(deps, { request_id: requestId, owner_id: identity.userId,
       method: String(request.method).slice(0, 10), route: shape(request.url), status, reason: reason.slice(0, 40) });
     let denied;
@@ -153,7 +155,7 @@ export function withDevice(handler) {
     let body;
     const held = { setHeader: (name, value) => response.setHeader(name, value),
       status: code => { status = code; return { json: value => { body = value; } }; } };
-    await handler(request, held, deps);
+    await handler(request, held, checked);
     await note(status, typeof body?.error === 'string' ? body.error : '');
     return response.status(status).json(body);
   };

@@ -195,3 +195,14 @@ test('4단계: 다른 사용자의 메모는 조회·수정·삭제할 수 없�
   assert.equal((await call(handleItem, { token: a, query: { id } }, deps)).status, 200);
   assert.equal((await call(handleItem, { method: 'DELETE', token: a, query: { id } }, deps)).status, 200);
 });
+
+test('다른 계정의 백업이 있는 ID로는 메모를 만들 수 없다', async () => {
+  let inserted = 0;
+  const query = { select: () => query, eq: () => query, insert: () => { inserted += 1; return query; },
+    maybeSingle: async () => ({ data: { owner_id: '00000000-0000-4000-8000-0000000000b0' }, error: null }) };
+  const out = {};
+  await handleCollection({ method: 'POST', headers: {}, body: { id: '00000000-0000-4000-8000-0000000000a1', title: 't', body: 'b' } },
+    { setHeader() {}, status(code) { out.status = code; return { json(value) { out.body = value; } }; } },
+    { db: { from: () => query }, verify: async () => ({ userId: '00000000-0000-4000-8000-0000000000a0' }) });
+  assert.deepEqual([out.status, out.body.error, inserted], [409, 'ID_ALREADY_EXISTS', 0]);
+});

@@ -71,3 +71,21 @@ test('서명 뒤 질의문 id 로 다른 자료를 고르면 거부한다', asyn
     'x-app-time': String(Date.now()), 'x-app-nonce': 'n'.repeat(24), 'x-app-signature': 'AAAA' } });
   assert.deepEqual([out.status, out.body.error], [403, 'SIGNATURE_MISMATCH']);
 });
+
+test('신원 확인이 처음에 실패하면 두 번째 성공으로 서명 검사를 건너뛰지 못한다', async () => {
+  let calls = 0;
+  const deps = fake({});
+  deps.verify = async () => { calls += 1; if (calls === 1) throw new Error('temporary'); return { userId: A }; };
+  const handler = withDevice(async (request, response, inner) => {
+    const who = await inner.verify('Bearer a');
+    return response.status(who ? 200 : 401).json({});
+  });
+  assert.equal((await call(handler, deps, { url: '/api/notes' })).status, 401);
+  assert.equal(calls, 1);
+});
+
+test('서버 기록의 경로는 형식과 관계없이 ID를 가린다', async () => {
+  const tables = {};
+  await call(withDevice(async () => {}), fake(tables), { url: '/api/notices/secret-name-1', headers: { authorization: 'Bearer a' } });
+  assert.equal(tables.war_log[0].route, '/api/notices/:id');
+});

@@ -46,6 +46,7 @@ export function createLoginLimiters(now = Date.now) {
   return {
     ip: createLoginLimiter({ now }),
     account: createLoginLimiter({ limit: ACCOUNT_FAILURE_LIMIT, windowMs: ACCOUNT_FAILURE_WINDOW_MS, now }),
+    busy: new Set(), // 지금 비밀번호를 확인 중인 계정
   };
 }
 
@@ -113,7 +114,19 @@ async function login(request, response, deps, limiters) {
     return fail(response, 401, 'INVALID_CREDENTIALS');
   };
   const { email, password, name } = credentials;
-  const { data, error } = await deps.newAuthClient().auth.signInWithPassword({ email, password });
+  // 실패가 세어지기 전에 동시에 여러 번 시도하지 못하게, 한 계정은 한 번에 하나만 확인한다.
+  if (limiters.busy.has(account)) {
+    response.setHeader('Retry-After', '1');
+    return fail(response, 429, 'RATE_LIMITED');
+  }
+  limiters.busy.add(account);
+  let attempt;
+  try {
+    attempt = await deps.newAuthClient().auth.signInWithPassword({ email, password });
+  } finally {
+    limiters.busy.delete(account);
+  }
+  const { data, error } = attempt;
   if (error || !data?.session) {
     if (error?.code === 'invalid_credentials') return wrong();
     if (error?.code === 'email_not_confirmed') return fail(response, 403, 'EMAIL_NOT_CONFIRMED');

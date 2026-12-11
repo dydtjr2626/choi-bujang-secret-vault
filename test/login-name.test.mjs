@@ -47,3 +47,10 @@ test('로그인 이름: 20자를 넘거나 제어 문자가 있으면 400', asyn
   assert.equal((await login('가'.repeat(21))).status, 400);
   assert.equal((await login('가\u0000나')).status, 400);
 });
+
+test('같은 계정의 동시 로그인 시도는 하나만 비밀번호를 확인한다', async () => {
+  const { login } = setup();
+  const [first, second] = await Promise.all([login('연습 학생', 'bad'), login('연습 학생', 'bad')]);
+  assert.deepEqual([first.status, second.status].sort(), [401, 429]);
+  assert.equal((await login('연습 학생')).status, 200);
+});

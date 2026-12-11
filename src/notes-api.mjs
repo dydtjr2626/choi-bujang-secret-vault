@@ -74,7 +74,9 @@ export function readJson(request) {
 function readFields(input, partial) {
   const out = {};
   if (input.title !== undefined || !partial) {
-    if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > TITLE_MAX) return null;
+    // 제목은 한 줄이다. 백업 해시가 "제목 + 줄바꿈 + 본문"이라 제목에 줄바꿈이 있으면 경계가 흐려진다.
+    if (typeof input.title !== 'string' || !input.title.trim() || input.title.length > TITLE_MAX
+        || /[\r\n]/u.test(input.title.trim())) return null;
     out.title = input.title.trim();
   }
   if (input.body !== undefined || !partial) {
@@ -108,6 +110,11 @@ export async function handleCollection(request, response, deps = runtimeDeps()) 
     const fields = input && readFields(input, false);
     const id = input?.id === undefined ? randomUUID() : input.id;
     if (!fields || typeof id !== 'string' || !UUID.test(id)) return reject(response, 400, 'INVALID_INPUT');
+    // 지워진 남의 메모 ID를 다시 써서 그 사람의 복구를 막지 못하게, 백업 주인이 다르면 "이미 있음"으로 답한다.
+    if (input.id !== undefined) {
+      const kept = await deps.db.from('note_backups').select('owner_id').eq('note_id', id).maybeSingle();
+      if (kept.data?.owner_id && kept.data.owner_id !== identity.userId) return reject(response, 409, 'ID_ALREADY_EXISTS');
+    }
     const { data, error } = await deps.db.from('notes')
       .insert({ id, owner_id: identity.userId, ...fields }).select(COLUMNS).single();
     if (error?.code === '23505') return reject(response, 409, 'ID_ALREADY_EXISTS');
