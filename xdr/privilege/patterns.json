@@ -1,0 +1,31 @@
+{
+  "schema": "aleph.xdr.patterns.v1",
+  "moduleKey": "privilege",
+  "technique": "MITRE ATT&CK T1068 (Exploitation for Privilege Escalation) · T1078 (Valid Accounts)",
+  "patterns": [
+    {
+      "name": "pv.admin_group_added",
+      "condition": "계정이 관리자 그룹에 들어감",
+      "basis": "T1078"
+    },
+    {
+      "name": "pv.admin_use",
+      "condition": "관리자 권한 획득·관리자 명령 실행",
+      "basis": "T1068"
+    },
+    {
+      "name": "pv.unusual_context",
+      "condition": "처음 보는·원격 주소, 시간 밖, 남의 권한, 여러 계정, 회수 직후 재획득, 직후 명령",
+      "basis": "T1078 탐지 안내"
+    },
+    {
+      "name": "pv.weak_signal",
+      "condition": "권한 관련 표시는 있으나 이상 정황이 약함",
+      "basis": "T1068 · T1078 탐지 안내"
+    }
+  ],
+  "thresholds": {
+    "block": 0.85,
+    "alert": 0.5
+  }
+}

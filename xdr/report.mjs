@@ -1,11 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { correlate } from './lib/campaign.mjs';
+import { correlate, XDR_MODULES as MODULES } from './lib/campaign.mjs';
 import { extract } from './lib/read-alerts.mjs';
-import { planResponse } from './lib/respond.mjs';
+import { MATCH_KEYS, planResponse } from './lib/respond.mjs';
 
 // 판단 근거 보고서: 경보마다 어떤 패턴이 맞았고 확신도가 얼마인지, 무엇을 막고 무엇을 보류했는지 표로 만든다.
 // 실행: node xdr/report.mjs  → xdr/report.md (경보 원본은 읽기만 하고, 비밀값처럼 보이는 값은 가린다)
-const MODULES = ['brute-force', 'web-injection'];
 const ICON = { block: '⛔ block', alert: '⚠️ alert', record: '· record' };
 const cell = value => String(value ?? '').replace(/\|/gu, '\|').replace(/\r?\n/gu, ' ');
 
@@ -30,7 +29,7 @@ for (const moduleKey of MODULES) {
   lines.push(`## ${moduleKey}`, '',
     `- 경보 ${fixture.alerts.length}건 → block ${counts.block} · alert ${counts.alert} · record ${counts.record}`,
     `- 정상 이벤트(MITRE 표시 없음) ${normal.length}건 중 block ${normalBlocked}건`,
-    `- 거부 규칙 ${plan.rules.length}개(주소 기준, 만료 1시간), 차단 보류 ${plan.skipped.length}건`, '',
+    `- 거부 규칙 ${plan.rules.length}개(${(MATCH_KEYS[moduleKey] ?? ['srcip']).join('+')} 기준, 만료 1시간), 차단 보류 ${plan.skipped.length}건`, '',
     '| 패턴 | 근거 | 맞은 경보 수 |', '|---|---|---|',
     ...PATTERNS.map(p => `| \`${p.name}\` | ${cell(p.basis)} | ${hits[p.name]} |`), '',
     '| 경보 | 시각 | 출발 주소 | 수준 | 설명 | 판단 | 확신도 | 이유 |', '|---|---|---|---|---|---|---|---|',

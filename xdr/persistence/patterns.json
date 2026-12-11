@@ -1,0 +1,41 @@
+{
+  "schema": "aleph.xdr.patterns.v1",
+  "moduleKey": "persistence",
+  "technique": "MITRE ATT&CK T1543 (Create or Modify System Process) · T1053 (Scheduled Task/Job)",
+  "patterns": [
+    {
+      "name": "ps.new_service",
+      "condition": "서비스·시작 항목 생성·변경",
+      "basis": "T1543"
+    },
+    {
+      "name": "ps.scheduled_task",
+      "condition": "예약 작업 생성·실행",
+      "basis": "T1053"
+    },
+    {
+      "name": "ps.unsigned_binary",
+      "condition": "서명이 없는 실행 파일",
+      "basis": "T1543 탐지 안내"
+    },
+    {
+      "name": "ps.temp_path",
+      "condition": "실행 파일이 임시 폴더에 있음",
+      "basis": "T1543 · T1053 탐지 안내"
+    },
+    {
+      "name": "ps.unknown_item",
+      "condition": "처음 보거나 평소 목록에 없는 항목, 임의 이름, 원격 등록",
+      "basis": "T1053 탐지 안내"
+    },
+    {
+      "name": "ps.weak_signal",
+      "condition": "지속성 표시는 있으나 이상 정황이 약함",
+      "basis": "T1543 · T1053 탐지 안내"
+    }
+  ],
+  "thresholds": {
+    "block": 0.85,
+    "alert": 0.5
+  }
+}

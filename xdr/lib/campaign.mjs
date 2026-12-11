@@ -6,6 +6,7 @@ import { ALERTS_LOG, BLOCK_TTL_MS, RULES_FILE } from './respond.mjs';
 // ② 끈질긴 시도: 같은 주소가 1시간 안에 한 갈래에서 알림 3건 이상을 쌓으면(한 건씩은 애매해도) → 캠페인 차단
 // 정상 활동이 섞인 주소는 올리지 않는다. decide.mjs(심판이 부르는 파일)와 그 결과는 바꾸지 않고, 거부 규칙만 더한다.
 
+export const XDR_MODULES = Object.freeze(['brute-force', 'web-injection', 'known-cve', 'persistence', 'privilege', 'exfiltration']);
 export const CAMPAIGN_WINDOW_MS = 60 * 60 * 1000;
 export const PERSISTENT_ALERTS = 3;
 const clean = value => String(value ?? '').replace(/[\r\n\t]/gu, ' ').slice(0, 200);
@@ -54,7 +55,7 @@ export function correlate(entries, { now = Date.now(), windowMs = CAMPAIGN_WINDO
   return campaigns.sort((a, b) => a.ruleId.localeCompare(b.ruleId));
 }
 
-export async function runCampaign(moduleKeys = ['brute-force', 'web-injection']) {
+export async function runCampaign(moduleKeys = XDR_MODULES) {
   const entries = [];
   for (const moduleKey of moduleKeys) {
     const fixture = JSON.parse(await readFile(new URL(`../fixtures/${moduleKey}.json`, import.meta.url), 'utf8'));

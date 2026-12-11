@@ -1,0 +1,31 @@
+{
+  "schema": "aleph.xdr.patterns.v1",
+  "moduleKey": "exfiltration",
+  "technique": "MITRE ATT&CK T1041 (Exfiltration Over C2 Channel) · T1048 (Exfiltration Over Alternative Protocol)",
+  "patterns": [
+    {
+      "name": "ex.bulk_volume",
+      "condition": "50MB 이상 또는 파일 100개 이상(숫자가 없으면 대량 표현)",
+      "basis": "T1048 탐지 안내"
+    },
+    {
+      "name": "ex.unusual_destination",
+      "condition": "처음 보는·외부 목적지, 평소에 쓰지 않던 포트",
+      "basis": "T1048"
+    },
+    {
+      "name": "ex.off_hours_or_repeated",
+      "condition": "업무·수업 시간 밖 반출 또는 5번 이상 반복",
+      "basis": "T1041"
+    },
+    {
+      "name": "ex.weak_signal",
+      "condition": "전송 표시는 있으나 양이 적거나 평소 목적지",
+      "basis": "T1041 · T1048 탐지 안내"
+    }
+  ],
+  "thresholds": {
+    "block": 0.85,
+    "alert": 0.5
+  }
+}

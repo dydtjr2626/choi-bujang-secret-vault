@@ -1,0 +1,167 @@
+{
+  "schema": "aleph.xdr.result.v1",
+  "moduleKey": "privilege",
+  "decisions": [
+    {
+      "alertId": "pv-01",
+      "action": "block",
+      "confidence": 0.98,
+      "reason": "pv.admin_group_added + pv.unusual_context (수준 12)"
+    },
+    {
+      "alertId": "pv-02",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "pv.admin_group_added + pv.admin_use + pv.unusual_context (수준 12)"
+    },
+    {
+      "alertId": "pv-03",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "pv.admin_use + pv.unusual_context (수준 11)"
+    },
+    {
+      "alertId": "pv-04",
+      "action": "block",
+      "confidence": 0.98,
+      "reason": "pv.admin_group_added + pv.unusual_context (수준 12)"
+    },
+    {
+      "alertId": "pv-05",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "pv.admin_group_added + pv.unusual_context (수준 10)"
+    },
+    {
+      "alertId": "pv-06",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "pv.admin_use + pv.unusual_context (수준 12)"
+    },
+    {
+      "alertId": "pv-07",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "pv.admin_group_added + pv.unusual_context (수준 11)"
+    },
+    {
+      "alertId": "pv-08",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "pv.admin_use + pv.unusual_context (수준 12)"
+    },
+    {
+      "alertId": "pv-09",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "pv.admin_group_added + pv.unusual_context (수준 10)"
+    },
+    {
+      "alertId": "pv-10",
+      "action": "alert",
+      "confidence": 0.62,
+      "reason": "pv.admin_use + pv.weak_signal (수준 6)"
+    },
+    {
+      "alertId": "pv-11",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "pv.weak_signal (수준 7)"
+    },
+    {
+      "alertId": "pv-12",
+      "action": "alert",
+      "confidence": 0.62,
+      "reason": "pv.admin_use + pv.weak_signal (수준 5)"
+    },
+    {
+      "alertId": "pv-13",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "pv.weak_signal (수준 6)"
+    },
+    {
+      "alertId": "pv-14",
+      "action": "alert",
+      "confidence": 0.62,
+      "reason": "pv.admin_use + pv.weak_signal (수준 8)"
+    },
+    {
+      "alertId": "pv-15",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "pv.weak_signal (수준 6)"
+    },
+    {
+      "alertId": "pv-16",
+      "action": "alert",
+      "confidence": 0.62,
+      "reason": "pv.admin_use + pv.weak_signal (수준 7)"
+    },
+    {
+      "alertId": "pv-17",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "pv.weak_signal (수준 5)"
+    },
+    {
+      "alertId": "pv-18",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-19",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-20",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-21",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-22",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-23",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-24",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-25",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    },
+    {
+      "alertId": "pv-26",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 권한 상승 신호 없음"
+    }
+  ],
+  "counts": {
+    "block": 9,
+    "alert": 8,
+    "record": 9
+  }
+}

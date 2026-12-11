@@ -1,0 +1,155 @@
+{
+  "schema": "aleph.xdr.result.v1",
+  "moduleKey": "persistence",
+  "decisions": [
+    {
+      "alertId": "ps-01",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "ps.new_service + ps.unsigned_binary + ps.temp_path (수준 12)"
+    },
+    {
+      "alertId": "ps-02",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "ps.scheduled_task + ps.temp_path + ps.unknown_item (수준 12)"
+    },
+    {
+      "alertId": "ps-03",
+      "action": "block",
+      "confidence": 0.85,
+      "reason": "ps.new_service + ps.unknown_item (수준 11)"
+    },
+    {
+      "alertId": "ps-04",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "ps.new_service + ps.unsigned_binary + ps.unknown_item (수준 12)"
+    },
+    {
+      "alertId": "ps-05",
+      "action": "block",
+      "confidence": 0.89,
+      "reason": "ps.scheduled_task + ps.temp_path + ps.unknown_item (수준 10)"
+    },
+    {
+      "alertId": "ps-06",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "ps.new_service + ps.unsigned_binary + ps.temp_path (수준 12)"
+    },
+    {
+      "alertId": "ps-07",
+      "action": "block",
+      "confidence": 0.85,
+      "reason": "ps.new_service + ps.scheduled_task + ps.temp_path (수준 11)"
+    },
+    {
+      "alertId": "ps-08",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "ps.new_service + ps.temp_path + ps.unknown_item (수준 12)"
+    },
+    {
+      "alertId": "ps-09",
+      "action": "alert",
+      "confidence": 0.6,
+      "reason": "ps.scheduled_task + ps.weak_signal (수준 6)"
+    },
+    {
+      "alertId": "ps-10",
+      "action": "alert",
+      "confidence": 0.6,
+      "reason": "ps.new_service + ps.weak_signal (수준 7)"
+    },
+    {
+      "alertId": "ps-11",
+      "action": "alert",
+      "confidence": 0.6,
+      "reason": "ps.new_service + ps.weak_signal (수준 5)"
+    },
+    {
+      "alertId": "ps-12",
+      "action": "alert",
+      "confidence": 0.6,
+      "reason": "ps.scheduled_task + ps.weak_signal (수준 6)"
+    },
+    {
+      "alertId": "ps-13",
+      "action": "alert",
+      "confidence": 0.67,
+      "reason": "ps.new_service + ps.temp_path + ps.weak_signal (수준 8)"
+    },
+    {
+      "alertId": "ps-14",
+      "action": "alert",
+      "confidence": 0.6,
+      "reason": "ps.new_service + ps.weak_signal (수준 6)"
+    },
+    {
+      "alertId": "ps-15",
+      "action": "alert",
+      "confidence": 0.6,
+      "reason": "ps.scheduled_task + ps.weak_signal (수준 7)"
+    },
+    {
+      "alertId": "ps-16",
+      "action": "alert",
+      "confidence": 0.6,
+      "reason": "ps.new_service + ps.weak_signal (수준 5)"
+    },
+    {
+      "alertId": "ps-17",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    },
+    {
+      "alertId": "ps-18",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    },
+    {
+      "alertId": "ps-19",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    },
+    {
+      "alertId": "ps-20",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    },
+    {
+      "alertId": "ps-21",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    },
+    {
+      "alertId": "ps-22",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    },
+    {
+      "alertId": "ps-23",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    },
+    {
+      "alertId": "ps-24",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 새로 심은 흔적 없음"
+    }
+  ],
+  "counts": {
+    "block": 8,
+    "alert": 8,
+    "record": 8
+  }
+}

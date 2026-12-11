@@ -123,3 +123,21 @@ test('XDR 성질: 수백 자리 건수도 "아주 많음"으로 읽는다(무한
   assert.equal(bruteForce({ rule: { level: 12, mitre: ['T1110'], description: '로그인 실패' }, data: { count: big } }).action, 'block');
   assert.equal(webInjection({ rule: { level: 12, mitre: ['T1190'], description: '반복' }, data: { url: '/q?x=doc-sql-chain', count: big } }).action, 'block');
 });
+
+test('성질(XDR-03~06): 무작위 경보에도 문턱이 일치하고, 표시 없는 낮은 수준의 평범한 기록은 막거나 알리지 않는다', async () => {
+  const r = rng(20261211);
+  const modules = {};
+  for (const key of ['known-cve', 'persistence', 'privilege', 'exfiltration']) modules[key] = (await import(`../xdr/${key}/decide.mjs`)).decide;
+  const plain = ['공개 화면을 열었습니다.', '로그아웃했습니다.', '내 메모를 조회했습니다.', '세션 유지를 확인했습니다.'];
+  const junk = [undefined, null, '', 'x', '999999999999999999999999', '-1', {}, []];
+  for (const [key, decide] of Object.entries(modules)) {
+    for (let i = 0; i < RUNS; i += 1) {
+      const normal = decide({ rule: { level: Math.floor(r() * 4), mitre: [], description: pick(r, plain) }, data: { srcip: '192.0.2.1', url: '/notes', bytes: '2000' } });
+      assert.equal(normal.action, 'record', key);
+      const out = decide({ rule: { level: pick(r, [...junk, 3, 7, 12]), mitre: pick(r, [...junk, ['T1190'], ['T1543'], ['T1078'], ['T1048']]), description: pick(r, [...plain, ...junk]) },
+        data: pick(r, [...junk, { bytes: pick(r, junk), files: pick(r, junk), count: pick(r, junk), url: pick(r, junk), path: pick(r, junk), group: pick(r, junk) }]) });
+      assert.equal(out.action, out.confidence >= 0.85 ? 'block' : out.confidence >= 0.5 ? 'alert' : 'record', key);
+      assert.ok(out.confidence >= 0 && out.confidence <= 1 && out.reason, key);
+    }
+  }
+});

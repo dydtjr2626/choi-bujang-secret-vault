@@ -1,0 +1,191 @@
+{
+  "schema": "aleph.xdr.result.v1",
+  "moduleKey": "exfiltration",
+  "decisions": [
+    {
+      "alertId": "ex-01",
+      "action": "block",
+      "confidence": 0.97,
+      "reason": "ex.bulk_volume + ex.unusual_destination + ex.off_hours_or_repeated (240MB, 파일 200개, 수준 12)"
+    },
+    {
+      "alertId": "ex-02",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "ex.bulk_volume + ex.unusual_destination + ex.off_hours_or_repeated (180MB, 파일 1개, 수준 12)"
+    },
+    {
+      "alertId": "ex-03",
+      "action": "block",
+      "confidence": 0.87,
+      "reason": "ex.bulk_volume + ex.off_hours_or_repeated (90MB, 파일 0개, 수준 11)"
+    },
+    {
+      "alertId": "ex-04",
+      "action": "block",
+      "confidence": 0.95,
+      "reason": "ex.bulk_volume + ex.unusual_destination + ex.off_hours_or_repeated (120MB, 파일 60개, 수준 12)"
+    },
+    {
+      "alertId": "ex-05",
+      "action": "block",
+      "confidence": 0.87,
+      "reason": "ex.bulk_volume + ex.unusual_destination (70MB, 파일 140개, 수준 10)"
+    },
+    {
+      "alertId": "ex-06",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "ex.bulk_volume + ex.off_hours_or_repeated (210MB, 파일 0개, 수준 12)"
+    },
+    {
+      "alertId": "ex-07",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "ex.bulk_volume + ex.unusual_destination + ex.off_hours_or_repeated (150MB, 파일 3개, 수준 11)"
+    },
+    {
+      "alertId": "ex-08",
+      "action": "block",
+      "confidence": 0.97,
+      "reason": "ex.bulk_volume + ex.unusual_destination + ex.off_hours_or_repeated (320MB, 파일 400개, 수준 12)"
+    },
+    {
+      "alertId": "ex-09",
+      "action": "block",
+      "confidence": 0.92,
+      "reason": "ex.bulk_volume + ex.unusual_destination + ex.off_hours_or_repeated (80MB, 파일 0개, 수준 10)"
+    },
+    {
+      "alertId": "ex-10",
+      "action": "block",
+      "confidence": 0.9,
+      "reason": "ex.bulk_volume + ex.unusual_destination (110MB, 파일 2개, 수준 12)"
+    },
+    {
+      "alertId": "ex-11",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (8MB, 파일 1개, 수준 6)"
+    },
+    {
+      "alertId": "ex-12",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (12MB, 파일 4개, 수준 7)"
+    },
+    {
+      "alertId": "ex-13",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (2MB, 파일 1개, 수준 5)"
+    },
+    {
+      "alertId": "ex-14",
+      "action": "alert",
+      "confidence": 0.62,
+      "reason": "ex.unusual_destination + ex.weak_signal (0MB, 파일 2개, 수준 6)"
+    },
+    {
+      "alertId": "ex-15",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (3MB, 파일 1개, 수준 8)"
+    },
+    {
+      "alertId": "ex-16",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (15MB, 파일 1개, 수준 6)"
+    },
+    {
+      "alertId": "ex-17",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (6MB, 파일 12개, 수준 7)"
+    },
+    {
+      "alertId": "ex-18",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (0MB, 파일 1개, 수준 5)"
+    },
+    {
+      "alertId": "ex-19",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (0MB, 파일 0개, 수준 6)"
+    },
+    {
+      "alertId": "ex-20",
+      "action": "alert",
+      "confidence": 0.55,
+      "reason": "ex.weak_signal (5MB, 파일 2개, 수준 7)"
+    },
+    {
+      "alertId": "ex-21",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-22",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-23",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-24",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-25",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-26",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-27",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-28",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-29",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    },
+    {
+      "alertId": "ex-30",
+      "action": "record",
+      "confidence": 0.05,
+      "reason": "정상 이벤트: 반출 신호 없음"
+    }
+  ],
+  "counts": {
+    "block": 10,
+    "alert": 10,
+    "record": 10
+  }
+}

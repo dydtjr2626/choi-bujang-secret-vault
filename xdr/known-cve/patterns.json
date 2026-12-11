@@ -1,0 +1,31 @@
+{
+  "schema": "aleph.xdr.patterns.v1",
+  "moduleKey": "known-cve",
+  "technique": "MITRE ATT&CK T1190 (Exploit Public-Facing Application) · CVE-2021-44228",
+  "patterns": [
+    {
+      "name": "cve.jndi_lookup",
+      "condition": "머리글·주소 인자에 ${jndi:…} 원격 조회 구문(우회 표기 포함)",
+      "basis": "CVE-2021-44228 · T1190"
+    },
+    {
+      "name": "cve.jndi_obfuscated",
+      "condition": "${lower:j}, ${::-j}, URL 인코딩 등으로 숨긴 조회 구문",
+      "basis": "CVE-2021-44228 우회 사례 · T1190"
+    },
+    {
+      "name": "cve.repeated_lookup",
+      "condition": "같은 주소에서 조회 구문 요청 3번 이상",
+      "basis": "T1190 탐지 안내"
+    },
+    {
+      "name": "cve.mention_only",
+      "condition": "T1190 표시가 있으나 완전한 조회 구문은 없음",
+      "basis": "T1190 탐지 안내"
+    }
+  ],
+  "thresholds": {
+    "block": 0.85,
+    "alert": 0.5
+  }
+}
