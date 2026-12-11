@@ -44,6 +44,9 @@ const describe = error => ERROR_TEXT[error.message] ?? '요청을 처리하지 �
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 // 작성 시각과, 1분 넘게 뒤에 고쳤다면 수정 시각을 보여 준다. 시각은 서버(DB)가 기록한 값이다.
+// 저장한 뒤 내용이 바뀐 적이 있는지(수정·되돌리기). 시각은 서버(DB)가 기록한 값이다.
+const isEdited = note => new Date(note.updated_at) - new Date(note.created_at) > 1000;
+
 function noteTime(note) {
   const created = new Date(note.created_at);
   if (Number.isNaN(created.getTime())) return null;
@@ -52,7 +55,7 @@ function noteTime(note) {
   time.dateTime = created.toISOString();
   let text = `작성 ${TIME_FORMAT.format(created)}`;
   const updated = new Date(note.updated_at);
-  if (!Number.isNaN(updated.getTime()) && updated - created > 60_000) text += ` · 수정 ${TIME_FORMAT.format(updated)}`;
+  if (isEdited(note)) text += ` · 수정 ${TIME_FORMAT.format(updated)}`;
   time.textContent = text;
   return time;
 }
@@ -103,6 +106,8 @@ function noteItem(note, index) {
   item.append(...[title, noteTime(note), body, actions].filter(Boolean));
 
   remove.addEventListener('click', async () => {
+    // 잘못 누른 삭제를 막는다. 취소하면 아무 요청도 보내지 않는다.
+    if (!window.confirm(`"${note.title}" 메모를 정말 삭제할까요?`)) return;
     try {
       await api(`/api/notes/${note.id}`, { method: 'DELETE' });
       deletedId = note.id;
@@ -144,6 +149,8 @@ async function refresh() {
     showError($('note-error'), '');
     $('notes').replaceChildren(...(notes.length ? notes.map(noteItem) : [Object.assign(document.createElement('li'),
       { className: 'empty', textContent: '아직 메모가 없습니다. 위에서 하나 남겨 보세요.' })]));
+    const edited = notes.filter(isEdited).length;
+    $('edited').textContent = edited ? `${edited}개 수정됨` : '';
     applySearch();
   } catch (error) {
     if (error.message === 'UNAUTHORIZED' && !renewed) { renewed = true; return checkSession(); }
@@ -226,6 +233,7 @@ async function render(session) {
     closeVault();
     $('search').value = '';
     $('count').textContent = '';
+    $('edited').textContent = '';
     $('no-match').hidden = true;
     $('password').value = '';
   }
