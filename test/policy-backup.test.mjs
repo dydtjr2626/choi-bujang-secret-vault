@@ -26,6 +26,7 @@ test('10단계 정책: 시험 사본의 한 줄 변조를 보여 주고 되돌�
   const text = lines.join('\n');
   assert.match(text, /침공 뒤: 공지 수정 allow/u);
   assert.match(text, /복원 뒤: 공지 수정 deny · 내 메모 읽기 allow/u);
+  assert.match(text, /B의 A 메모 요청 거부\(404\) · A 본인 요청 허용\(200\)/u);
 });
 
 test('10단계 정책: 미리 보기는 바꾸지 않고, 검증에 실패하면 --apply 여도 복원하지 않는다', async () => {

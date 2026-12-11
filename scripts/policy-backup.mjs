@@ -10,6 +10,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { handleItem } from '../src/notes-api.mjs';
 import { fixtureRequests } from './fixture-7.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -99,6 +100,29 @@ async function noticeWrite(dir, stamp) {
   return `공지 수정 ${attack.decision} · 내 메모 읽기 ${own.decision}`;
 }
 
+// 가짜 계정 A·B와 가짜 DB로 자료 API의 주인 비교를 확인한다. 실제 DB와 계정은 쓰지 않는다.
+export async function ownerCheck() {
+  const A = '00000000-0000-4000-8000-0000000000a0';
+  const B = '00000000-0000-4000-8000-0000000000b0';
+  const note = { id: '00000000-0000-4000-8000-0000000000a1', owner_id: A, title: 'A의 메모', body: '가상 내용' };
+  const from = () => {
+    const filters = [];
+    const query = { select: () => query, eq: (k, v) => { filters.push([k, v]); return query; },
+      maybeSingle: async () => ({ data: filters.every(([k, v]) => note[k] === v) ? { ...note } : null, error: null }) };
+    return query;
+  };
+  const deps = { db: { from }, verify: async token => ({ 'Bearer a': { userId: A }, 'Bearer b': { userId: B } })[token] ?? null };
+  const ask = async token => {
+    let status = 0;
+    const response = { setHeader() {}, status(code) { status = code; return { json() {} }; } };
+    await handleItem({ method: 'GET', headers: { authorization: `Bearer ${token}` }, query: { id: note.id } }, response, deps);
+    return status;
+  };
+  const log = console.log;
+  console.log = () => {}; // 거부 로그 한 줄은 리허설 출력에서 뺀다.
+  try { return { other: await ask('b'), own: await ask('a') }; } finally { console.log = log; }
+}
+
 export async function rehearse(log = line => process.stdout.write(`${line}\n`)) {
   const { version, files } = await loadVerified();
   const work = await mkdtemp(join(tmpdir(), 'policy-rehearsal-'));
@@ -115,6 +139,9 @@ export async function rehearse(log = line => process.stdout.write(`${line}\n`)) 
     log(`침공 뒤: ${await noticeWrite(work, 'b')}`);
 
     const { changes } = await restorePolicy(work, { apply: true, log });
+    const owner = await ownerCheck();
+    if (owner.other !== 404 || owner.own !== 200) throw new Error('복원 뒤 메모 주인 확인에 실패했습니다.');
+    log(`B의 A 메모 요청 거부(${owner.other}) · A 본인 요청 허용(${owner.own})`);
     log(`복원 뒤: ${await noticeWrite(work, 'c')} · 감사 기록 ${(await read(audit)).trim().split('\n').length}줄 보존`);
     return changes;
   } finally {
