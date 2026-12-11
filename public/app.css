@@ -93,6 +93,12 @@ kbd { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); pad
 #notes li.empty { display: block; padding: 28px 16px; color: var(--faint); text-align: center; }
 .muted-box { margin: 0; padding: 20px 16px; color: var(--faint); text-align: center; border: 1px dashed var(--line); border-radius: 8px; }
 
+/* 기기 확인 */
+#device { margin-top: 20px; }
+#device p, .panel-title { margin: 0; }
+.hint { color: var(--faint); font-size: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* 불러오는 중 뼈대 */
 #loading { display: grid; gap: 10px; margin-top: 32px; }
 #loading i { height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); animation: pulse 1.4s ease-in-out infinite; }

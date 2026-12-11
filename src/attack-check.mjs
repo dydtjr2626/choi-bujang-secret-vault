@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7 && config.step !== 8 && config.step !== 9 && config.step !== 10) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6 && config.step !== 7 && config.step !== 8 && config.step !== 9 && config.step !== 10 && config.step !== 11) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -42,7 +42,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
-  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...(config.step >= 9 ? await runStep9() : []), ...(config.step >= 10 ? await runStep10(app) : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...(config.step >= 9 ? await runStep9() : []), ...(config.step >= 10 ? await runStep10(app) : []), ...(config.step >= 11 ? await runStep11() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -167,6 +167,18 @@ async function runStep10(app) {
       observed: `${refused(anonymous) ? '거부됨' : '거부되지 않음'}: ${describeProbe(anonymous)}` },
     { attackId: 'policy_rehearsal_local', expected: '시험 사본의 변조를 검증한 사본으로 되돌림',
       observed: (lines.at(-1) ?? '결과 없음').slice(0, 280) },
+  ];
+}
+
+// 11단계: 서명 검사를 가짜 DB와 임시 키로 직접 부른다. 배포 주소로는 보내지 않는다(실제 계정이 필요해 미실행).
+async function runStep11() {
+  const { signatureRehearsal } = await import('../scripts/signature-rehearsal.mjs');
+  const result = await signatureRehearsal();
+  return [
+    { attackId: 'app_unsigned_local', expected: '앱 서명 없는 보호 요청은 거부',
+      observed: `로컬 검사 호출: 정상 서명 ${result.signed} · 서명 없음 ${result.unsigned}` },
+    { attackId: 'app_tamper_local', expected: '서명 뒤 경로·본문을 바꾸면 거부',
+      observed: `로컬 검사 호출: 경로 변경 ${result.path} · 본문 변경 ${result.body} · 재전송 ${result.replay}` },
   ];
 }
 

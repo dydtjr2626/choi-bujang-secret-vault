@@ -1,6 +1,11 @@
 // 5단계: 화면은 같은 출처의 서버 함수만 부릅니다. Supabase 주소·공개 키·라이브러리는 이 화면에 없습니다.
 // 로그인 토큰은 서버가 HttpOnly 쿠키로만 다루므로, 이 스크립트는 토큰을 읽지도 저장하지도 않습니다.
+import * as device from '/device.js';
+
 const $ = id => document.getElementById(id);
+let email = '';
+let deletedId = '';
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 const LOGIN_ERRORS = {
   INVALID_CREDENTIALS: '이메일 또는 비밀번호가 맞지 않습니다.',
@@ -21,7 +26,8 @@ async function api(path, options = {}) {
     ...options,
     cache: 'no-store',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-Vault-Request': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Vault-Request': '1',
+      ...(await device.signedHeaders(options.method ?? 'GET', path, options.body)) },
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new Error(body?.error ?? `HTTP_${response.status}`);
@@ -84,11 +90,25 @@ function noteItem(note, index) {
   remove.type = 'button';
   remove.className = 'danger';
   remove.textContent = '삭제';
-  actions.append(edit, remove);
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'secondary';
+  reset.textContent = '처음 내용';
+  reset.title = '백업에서 처음 저장한 내용으로 되돌립니다';
+  reset.addEventListener('click', async () => {
+    try { await api(`/api/notes/${note.id}/restore`, { method: 'POST' }); await refresh(); }
+    catch (error) { showError($('note-error'), describe(error)); }
+  });
+  actions.append(edit, reset, remove);
   item.append(...[title, noteTime(note), body, actions].filter(Boolean));
 
   remove.addEventListener('click', async () => {
-    try { await api(`/api/notes/${note.id}`, { method: 'DELETE' }); await refresh(); }
+    try {
+      await api(`/api/notes/${note.id}`, { method: 'DELETE' });
+      deletedId = note.id;
+      $('undo').hidden = false;
+      await refresh();
+    }
     catch (error) { showError($('note-error'), describe(error)); }
   });
   edit.addEventListener('click', () => {
@@ -128,9 +148,70 @@ async function refresh() {
   } catch (error) {
     if (error.message === 'UNAUTHORIZED' && !renewed) { renewed = true; return checkSession(); }
     if (error.message === 'UNAUTHORIZED') return render(null);
+    if (DEVICE_LOCKED.includes(error.message)) return showDevice();
     showError($('note-error'), describe(error));
   }
 }
+
+const DEVICE_LOCKED = ['DEVICE_SIGNATURE_REQUIRED', 'APP_SESSION_INVALID', 'DEVICE_NOT_APPROVED', 'SIGNATURE_EXPIRED'];
+const DEVICE_TEXT = {
+  DEVICE_NOT_APPROVED: '아직 승인되지 않은 기기입니다.',
+  DEVICE_PROOF_FAILED: '기기 확인에 실패했습니다.',
+  CHALLENGE_INVALID: '확인 시간이 지났습니다. 다시 눌러 주세요.',
+  DEVICE_LIMIT: '등록할 수 있는 기기 수를 넘었습니다.',
+  DEVICE_STORE_UNAVAILABLE: '서버에서 기기 정보를 읽을 수 없습니다.',
+  NotAllowedError: '기기 확인이 취소되었거나 시간이 지났습니다.',
+};
+const deviceError = error => DEVICE_TEXT[error.message] ?? DEVICE_TEXT[error.name] ?? '기기 확인을 하지 못했습니다.';
+
+// 승인 전에는 자료를 요청하지도 그리지도 않는다.
+function closeVault() {
+  device.lock();
+  deletedId = '';
+  $('vault').hidden = true;
+  $('undo').hidden = true;
+  $('notes').replaceChildren();
+}
+
+async function showDevice() {
+  closeVault();
+  $('device').hidden = false;
+  try {
+    const { devices } = await api('/api/device');
+    const approved = devices.filter(item => item.approved);
+    const pending = devices.filter(item => !item.approved).map(item => item.deviceId);
+    $('device-open').hidden = !approved.length;
+    $('device-register').hidden = false;
+    $('device-state').textContent = approved.length
+      ? `승인된 기기 ${approved.length}대. 확인하면 자료실이 열립니다.`
+      : pending.length ? `승인 대기 중인 기기: ${pending.join(', ')}` : '등록한 기기가 없습니다.';
+    showError($('device-error'), '');
+  } catch (error) {
+    if (error.message === 'UNAUTHORIZED') return render(null);
+    showError($('device-error'), deviceError(error));
+  }
+}
+
+$('device-check').addEventListener('click', showDevice);
+$('device-register').addEventListener('click', async () => {
+  try { await device.register(api, email); await showDevice(); }
+  catch (error) { showError($('device-error'), deviceError(error)); }
+});
+$('device-open').addEventListener('click', async () => {
+  try {
+    await device.open(api);
+    $('device').hidden = true;
+    $('vault').hidden = false;
+    await refresh();
+  } catch (error) { showError($('device-error'), deviceError(error)); }
+});
+$('undo-delete').addEventListener('click', async () => {
+  try {
+    await api(`/api/notes/${deletedId}/restore`, { method: 'POST' });
+    $('undo').hidden = true;
+    await refresh();
+  } catch (error) { showError($('note-error'), describe(error)); }
+});
 
 async function render(session) {
   document.body.dataset.state = session ? 'in' : 'out';
@@ -138,10 +219,11 @@ async function render(session) {
   $('signed-out').hidden = Boolean(session);
   $('signed-in').hidden = !session;
   if (session) {
+    email = session.email;
     $('who').textContent = `${session.email} 로그인 중`;
-    await refresh();
+    await showDevice();
   } else {
-    $('notes').replaceChildren();
+    closeVault();
     $('search').value = '';
     $('count').textContent = '';
     $('no-match').hidden = true;
