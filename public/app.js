@@ -51,11 +51,28 @@ function noteTime(note) {
   return time;
 }
 
-function noteItem(note) {
+// 검색은 이미 받은 내 메모를 화면에서만 거른다(서버에 검색어를 보내지 않는다).
+function applySearch() {
+  const query = $('search').value.trim().toLowerCase();
+  let shown = 0;
+  let total = 0;
+  for (const item of $('notes').querySelectorAll('li:not(.empty)')) {
+    total += 1;
+    item.hidden = Boolean(query) && !item.dataset.text.includes(query);
+    if (!item.hidden) shown += 1;
+  }
+  $('count').textContent = query ? `${shown}/${total}` : String(total);
+  $('notes').hidden = Boolean(query) && total > 0 && shown === 0;
+  $('no-match').hidden = !$('notes').hidden;
+}
+
+function noteItem(note, index) {
   const item = document.createElement('li');
   const title = document.createElement('strong');
+  const number = Object.assign(document.createElement('span'), { className: 'no', textContent: String(index + 1).padStart(2, '0') });
   const body = document.createElement('span');
-  title.textContent = note.title;
+  item.dataset.text = `${note.title}\n${note.body}`.toLowerCase();
+  title.append(number, note.title);
   body.textContent = note.body;
   const actions = document.createElement('div');
   actions.className = 'actions';
@@ -107,6 +124,7 @@ async function refresh() {
     showError($('note-error'), '');
     $('notes').replaceChildren(...(notes.length ? notes.map(noteItem) : [Object.assign(document.createElement('li'),
       { className: 'empty', textContent: '아직 메모가 없습니다. 위에서 하나 남겨 보세요.' })]));
+    applySearch();
   } catch (error) {
     if (error.message === 'UNAUTHORIZED' && !renewed) { renewed = true; return checkSession(); }
     if (error.message === 'UNAUTHORIZED') return render(null);
@@ -124,6 +142,9 @@ async function render(session) {
     await refresh();
   } else {
     $('notes').replaceChildren();
+    $('search').value = '';
+    $('count').textContent = '';
+    $('no-match').hidden = true;
     $('password').value = '';
   }
 }
@@ -160,6 +181,18 @@ $('note-form').addEventListener('submit', async event => {
     $('note-body').value = '';
     await refresh();
   } catch (error) { showError($('note-error'), describe(error)); }
+});
+
+$('search').addEventListener('input', applySearch);
+// Ctrl+K(맥은 ⌘K)로 검색칸에 바로 가고, Esc로 지운다.
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !$('signed-in').hidden) {
+    event.preventDefault();
+    $('search').focus();
+  } else if (event.key === 'Escape' && event.target === $('search')) {
+    $('search').value = '';
+    applySearch();
+  }
 });
 
 checkSession();
