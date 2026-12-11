@@ -20,7 +20,7 @@
       <h1>점령된 자료실</h1>
       <p class="lead">최부장님이 잠가 둔 자료실입니다. 신원이 확인된 사람만 들어와서 메모를 읽고, 남기고, 지울 수 있습니다. 안에 든 건 전부 연습용으로 꾸민 가짜 기록입니다.</p>
       <div class="progress">
-        <ol class="steps" aria-label="방어 진행: 12단계 중 10단계 완료">
+        <ol class="steps" aria-label="방어 진행: 12단계 중 11단계 완료">
           <li class="done" title="1 공개 막기"></li>
           <li class="done" title="2 자료 옮기기"></li>
           <li class="done" title="3 진짜 로그인"></li>
@@ -31,10 +31,10 @@
           <li class="done" title="8 구역 나누기"></li>
           <li class="done" title="9 도플갱어 탐지"></li>
           <li class="done" title="10 백업 복구"></li>
-          <li class="now" title="11 접속 앱" aria-current="step"></li>
-          <li title="12 탈환 작전실"></li>
+          <li class="done" title="11 접속 앱"></li>
+          <li class="now" title="12 탈환 작전실" aria-current="step"></li>
         </ol>
-        <p class="progress-text"><b>10</b> / 12 단계</p>
+        <p class="progress-text"><b>11</b> / 12 단계</p>
       </div>
     </header>
 
@@ -80,6 +80,18 @@
       </div>
       <ul id="notes" aria-live="polite"></ul>
       <p id="no-match" class="muted-box" hidden>검색 결과가 없습니다.</p>
+      <h2>탈환 작전실</h2>
+      <div class="panel">
+        <p class="hint">버튼을 누르면 이 기기에서 정상 요청과 금지 요청을 실제로 보냅니다. 자료는 바뀌지 않습니다.</p>
+        <div class="row">
+          <button id="war-run" type="button">총점검 실행</button>
+          <button id="war-copy" type="button" class="secondary" hidden>결과 표 복사</button>
+        </div>
+        <p id="war-summary" role="status">아직 실행하지 않았습니다.</p>
+        <div class="scroll"><table id="war-live" aria-label="실제 요청 결과"></table></div>
+        <div class="scroll"><table id="war-virtual" aria-label="가상 사건 판정"></table></div>
+        <div class="scroll"><table id="war-state" aria-label="회수와 복구 상태"></table></div>
+      </div>
       </div>
     </section>
 

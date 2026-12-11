@@ -177,7 +177,48 @@
 - 탐지까지 걸린 시간 보기: `node scripts/detect-timeline.mjs`
 - **한계**: 10분에 120건 이하로 천천히 긁으면 잡히지 않습니다. 반 엔진의 사건 전달·접속 회수가 실제로 연결된 것은 확인하지 않았습니다.
 
-## 11단계: 나만의 접속 앱을 완성합니다 (현재 단계)
+## 12단계: 탈환 작전실을 완성합니다 (현재 단계)
+
+자료실 화면 아래 "탈환 작전실"은 승인된 기기에서만 보입니다. **화면의 성공 문구는 통과 근거가 아닙니다.** 근거는 요청 ID가 있는 실제 응답과 서버 기록입니다. 메모 제목·본문은 싣지 않습니다.
+
+| 칸 | 값의 출처 |
+|---|---|
+| 실제 요청 표 | "총점검 실행"이 이 기기에서 실제로 보낸 요청의 상태 코드, 요청 ID(`X-Request-Id`), 확인 시각 |
+| 서버 기록 열 | `war_log` 표(로그인한 요청만, 경로의 ID는 `:id`로 가림, 본문·토큰 없음) |
+| 가상 사건 표 | 배포된 `decide`·`detect` 함수에 가상 요청을 넣은 값. **실제 접속 기록이 아닙니다.** |
+| 회수·복구 | 기기 승인 수, 백업 수, 감사 기록 수, 정책 사본 버전. 읽지 못하면 "확인 못 함" |
+
+### 1~11단계 정상·금지 요청 표 만들기
+1. `db/stage12-war-log.sql`을 SQL Editor에서 한 번 실행합니다.
+2. 승인된 기기에서 "확인하고 자료실 열기" → "총점검 실행"을 누릅니다.
+3. "결과 표 복사"를 누르면 단계·구분·요청·기대·실제·요청 ID·시각 표가 복사됩니다.
+4. SQL Editor에서 서버 기록과 대조합니다.
+   ```sql
+   select at, left(request_id::text, 8) as id, method, route, status, reason from public.war_log order by at desc limit 30;
+   ```
+
+실행하지 않은 것: 두 실제 계정 사이의 요청, 심판의 41종 시험, 원본 DB 직접 접근. 통과로 적지 않습니다.
+
+### 설치
+1. `git clone` → `npm install` (Node 22 이상) → `node --test test/`
+2. Supabase 프로젝트에 `notes` 표(`id uuid`, `owner_id uuid`, `title`, `body`, `created_at`, `updated_at`)를 만듭니다. 메모 문장이 든 생성 SQL은 Git에 없습니다.
+3. SQL Editor에서 `db/access-policy.sql` → `stage10-backup.sql` → `stage11-devices.sql` → `stage12-war-log.sql` 순서로 실행합니다. 회원가입은 끄고 계정은 대시보드에서 만듭니다.
+4. Vercel에 저장소를 연결하고 환경변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`를 직접 넣습니다. 값은 저장소·화면·제출 묶음에 넣지 않습니다.
+
+### 실행·중지·복구
+| 부분 | 실행 | 중지 | 복구 |
+|---|---|---|---|
+| 학생 판정기 `src/decider.mjs` | `npm run decider:test`, `npm run fixture:7` | 따로 떠 있는 프로세스 없음 | `node scripts/policy-backup.mjs rehearse`, 10단계의 복원 절차 |
+| 탐지 규칙 `src/detect.mjs` | `npm run detect:test` | 따로 떠 있는 프로세스 없음 | Git의 이전 커밋을 확인해 새 커밋으로 되돌림 |
+| 접속 앱 | 배포 주소에서 등록 → 승인 → 열기 | `update public.devices set approved = false where device_id = '<16자리>';` (열린 세션도 다음 요청부터 거부) | 같은 문장을 `true`로 |
+| 자료실 | Vercel 배포(`main` push) | 모든 기기의 승인을 거두면 메모·공지를 읽을 수 없음 | 메모 한 건 복구(10단계), Vercel에서 이전 배포 선택 |
+
+### 출처
+- 요청을 확인해 판정기에 넘기는 엔진: **ALEPH SDP 엔진 사용**(과정 제공). 계약은 [docs/DECIDER_REQUEST.md](docs/DECIDER_REQUEST.md)입니다.
+- 과정 제공 시작 틀: `src/verify-login.mjs`, 가상 요청·경보 자료, 제출 묶음 도구.
+- 학생 작업(코딩 도구의 도움을 받음): 판정·탐지 규칙, 자료 API, 접속 앱, 작전실 화면.
+
+## 11단계: 나만의 접속 앱을 완성합니다
 
 설치형 웹앱(`manifest.webmanifest`, 오프라인 안내)에 기기 승인과 요청 서명을 붙였습니다. **앱을 설치한 것만으로는 기기를 믿지 않습니다.** 따로 설치하는 접속 프로그램은 없습니다.
 

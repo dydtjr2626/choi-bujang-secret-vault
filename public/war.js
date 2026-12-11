@@ -1,0 +1,118 @@
+// 12단계: 탈환 작전실 화면. 아래 요청을 지금 이 기기에서 실제로 보내고, 돌아온 상태 코드를 그대로 적는다.
+// 바꾸는 요청은 없는 ID나 읽기 전용 공지에만 보내서 자료는 달라지지 않는다.
+import * as device from '/device.js';
+
+const $ = id => document.getElementById(id);
+const base = { 'Content-Type': 'application/json', 'X-Vault-Request': '1' };
+
+async function send(path, { method = 'GET', headers = base, body, credentials = 'same-origin' } = {}) {
+  const response = await fetch(path, { method, headers, body, credentials, cache: 'no-store' });
+  const data = await response.json().catch(() => null);
+  return { status: response.status, error: data?.error ?? '', requestId: response.headers.get('x-request-id') ?? '' };
+}
+const signed = async (path, options = {}) => send(path, { ...options,
+  headers: { ...base, ...(await device.signedHeaders(options.method ?? 'GET', path, options.body)) } });
+
+function cases() {
+  const missing = `/api/notes/${crypto.randomUUID()}`;
+  const body = JSON.stringify({ title: '작전실 점검', body: '원래' });
+  return [
+    [1, '정상', '화면 열기', 200, () => send('/')],
+    [2, '금지', '옛 공개 자료 파일 읽기', 404, () => send('/data.json')],
+    [3, '금지', '로그인 없이 메모 조회', 401, () => send('/api/notes', { credentials: 'omit' })],
+    [3, '금지', '위조 토큰으로 메모 조회', 401, () => send('/api/notes', { credentials: 'omit',
+      headers: { ...base, Authorization: 'Bearer aaaa.bbbb.cccc' } })],
+    [4, '정상', '내 메모 목록', 200, () => signed('/api/notes')],
+    [4, '금지', '내 것이 아닌 메모 ID 조회', 404, () => signed(missing)],
+    [5, '정상', '로그인 상태 확인', 200, () => send('/api/session')],
+    [5, '금지', '전용 머리글 없는 세션 요청', 403, () => send('/api/session', { headers: {} })],
+    [8, '정상', '반 공지 읽기', 200, () => signed('/api/notices/notice-1')],
+    [8, '금지', '반 공지 수정', 403, () => signed('/api/notices/notice-1', { method: 'PUT', body })],
+    [10, '금지', '로그인 없이 복구 요청', 401, () => send(`${missing}/restore`, { method: 'POST', credentials: 'omit' })],
+    [11, '금지', '서명 없는 조회', 403, () => send('/api/notes')],
+    [11, '금지', '서명 없는 변경', 403, () => send(missing, { method: 'PUT', body })],
+    [11, '금지', '서명 뒤 경로 변경', 403, async () => send(`/api/notes/${crypto.randomUUID()}`,
+      { headers: { ...base, ...(await device.signedHeaders('GET', missing)) } })],
+    [11, '금지', '서명 뒤 본문 변경', 403, async () => send(missing, { method: 'PUT',
+      headers: { ...base, ...(await device.signedHeaders('PUT', missing, body)) },
+      body: JSON.stringify({ title: '작전실 점검', body: '바뀜' }) })],
+    [11, '금지', '같은 서명 다시 보내기', 403, async () => {
+      const headers = { ...base, ...(await device.signedHeaders('GET', '/api/notices/notice-1')) };
+      await send('/api/notices/notice-1', { headers });
+      return send('/api/notices/notice-1', { headers });
+    }],
+  ];
+}
+
+const cell = (row, text) => row.append(Object.assign(document.createElement('td'), { textContent: String(text) }));
+function table(target, head, rows) {
+  const header = document.createElement('tr');
+  header.append(...head.map(text => Object.assign(document.createElement('th'), { textContent: text })));
+  target.replaceChildren(header, ...rows.map(values => {
+    const row = document.createElement('tr');
+    values.forEach(value => cell(row, value));
+    return row;
+  }));
+}
+
+let report = '';
+async function run() {
+  $('war-run').disabled = true;
+  $('war-summary').textContent = '실제 요청을 보내는 중';
+  try {
+    const results = [];
+    for (const [stage, kind, label, expected, ask] of cases()) {
+      const at = new Date().toISOString();
+      const got = await ask();
+      results.push({ stage, kind, label, expected, at, ...got, ok: got.status === expected });
+    }
+    const response = await fetch('/api/war-room', { cache: 'no-store', credentials: 'same-origin',
+      headers: { ...base, ...(await device.signedHeaders('GET', '/api/war-room')) } });
+    const state = await response.json();
+    if (!response.ok) throw new Error(state.error);
+    const logged = new Map((state.log ?? []).map(row => [row.request_id, row]));
+    const match = item => {
+      if (!state.log) return '기록 표 없음';
+      const row = logged.get(item.requestId);
+      return row ? (row.status === item.status ? '일치' : '불일치') : '기록 대상 아님';
+    };
+
+    const passed = results.filter(item => item.ok).length;
+    const matched = results.filter(item => match(item) === '일치').length;
+    $('war-summary').textContent = `실제 요청 ${results.length}건 중 기대대로 ${passed}건 · 서버 기록과 일치 ${matched}건 · 커밋 ${state.commit ?? '확인 못 함'}`;
+    table($('war-live'), ['단계', '구분', '요청', '기대', '실제', '결과', '요청 ID', '서버 기록'],
+      results.map(r => [r.stage, r.kind, r.label, r.expected, `${r.status} ${r.error}`.trim(),
+        r.ok ? '일치' : '다름', r.requestId.slice(0, 8) || '-', match(r)]));
+    table($('war-virtual'), ['단계', '가상 사건', '기대', '실제'],
+      state.virtual.map(v => [v.stage, v.label, v.expected, v.actual]));
+    const value = v => (v ?? '확인 못 함');
+    const audit = state.recovery.audit;
+    table($('war-state'), ['항목', '값'], [
+      ['판정기 규칙', state.rules.join(', ')],
+      ['승인된 기기 / 승인 대기(회수 포함)', `${value(state.devices.approved)} / ${value(state.devices.pending)}`],
+      ['정책 사본 버전', state.recovery.policyVersion],
+      ['메모 백업 수', value(state.recovery.backups)],
+      ['감사 기록 (추가/수정/삭제/복구)', audit ? `${audit.insert} / ${audit.update} / ${audit.delete} / ${audit.restore}` : '확인 못 함'],
+      ['미실행', '두 계정 사이 요청, 심판의 41종 시험, 원본 DB 직접 접근'],
+    ]);
+    report = [`커밋 ${state.commit ?? '-'}`, '| 단계 | 구분 | 요청 | 기대 | 실제 | 요청 ID | 시각 |', '|---|---|---|---|---|---|---|',
+      ...results.map(r => `| ${r.stage} | ${r.kind} | ${r.label} | ${r.expected} | ${r.status} ${r.error} | ${r.requestId.slice(0, 8) || '-'} | ${r.at} |`),
+      ...state.virtual.map(v => `| ${v.stage} | 가상(API 아님) | ${v.label} | ${v.expected} | ${v.actual} | - | ${state.checkedAt} |`),
+      '미실행: 두 실제 계정 사이 요청, 심판의 41종 시험, 원본 DB 직접 접근'].join('\n');
+    $('war-copy').hidden = false;
+  } catch (error) {
+    $('war-summary').textContent = `점검을 끝내지 못했습니다: ${error.message}`;
+  } finally {
+    $('war-run').disabled = false;
+  }
+}
+
+export function resetWarRoom() {
+  report = '';
+  for (const id of ['war-live', 'war-virtual', 'war-state']) $(id).replaceChildren();
+  $('war-summary').textContent = '아직 실행하지 않았습니다.';
+  $('war-copy').hidden = true;
+}
+
+$('war-run').addEventListener('click', run);
+$('war-copy').addEventListener('click', () => navigator.clipboard.writeText(report));

@@ -1,6 +1,7 @@
 // 5단계: 화면은 같은 출처의 서버 함수만 부릅니다. Supabase 주소·공개 키·라이브러리는 이 화면에 없습니다.
 // 로그인 토큰은 서버가 HttpOnly 쿠키로만 다루므로, 이 스크립트는 토큰을 읽지도 저장하지도 않습니다.
 import * as device from '/device.js';
+import { resetWarRoom } from '/war.js';
 
 const $ = id => document.getElementById(id);
 let email = '';
@@ -174,6 +175,7 @@ const deviceError = error => DEVICE_TEXT[error.message] ?? DEVICE_TEXT[error.nam
 // 승인 전에는 자료를 요청하지도 그리지도 않는다.
 function closeVault() {
   device.lock();
+  resetWarRoom();
   deletedId = '';
   $('vault').hidden = true;
   $('undo').hidden = true;

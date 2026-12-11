@@ -115,20 +115,44 @@ export async function checkDevice(request, identity, deps, now = Date.now()) {
   return null;
 }
 
+// 12단계: 가린 서버 기록. 경로의 ID는 :id 로 바꾸고 본문·토큰은 남기지 않는다.
+// 로그인하지 않은 요청은 저장하지 않는다(익명 요청으로 DB를 채우지 못하게).
+const shape = url => new URL(url ?? '/', APP).pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/giu, ':id').slice(0, 80);
+
+async function record(deps, row) {
+  let timer;
+  try {
+    await Promise.race([deps.db.from('war_log').insert(row),
+      new Promise(done => { timer = setTimeout(done, 1500); })]);
+  } catch { /* 기록 표가 없거나 실패해도 판정은 바뀌지 않는다 */ } finally { clearTimeout(timer); }
+}
+
 // 보호 자료 함수 앞에 붙인다. 로그인이 없으면 원래 함수가 401을 답한다.
 export function withDevice(handler) {
   return async (request, response, deps = runtimeDeps()) => {
     let identity = null;
     try { identity = deps && await deps.verify(bearerFrom(request)); } catch { identity = null; }
+    const requestId = randomUUID();
+    response.setHeader('X-Request-Id', requestId);
     if (!identity) return handler(request, response, deps);
+    const note = (status, reason) => record(deps, { request_id: requestId, owner_id: identity.userId,
+      method: String(request.method).slice(0, 10), route: shape(request.url), status, reason: reason.slice(0, 40) });
     let denied;
     try { denied = await checkDevice(request, identity, deps); }
     catch { denied = [502, 'DEVICE_STORE_UNAVAILABLE']; }
     if (denied) {
-      console.log(`DEVICE_DENY ${denied[1]} ${request.method}`);
+      console.log(`DEVICE_DENY ${denied[1]} ${request.method} ${requestId}`);
+      await note(denied[0], denied[1]);
       return send(response, denied[0], { error: denied[1] });
     }
-    return handler(request, response, deps);
+    // 응답을 잠시 잡아 두었다가 기록한 뒤 보낸다.
+    let status = 200;
+    let body;
+    const held = { setHeader: (name, value) => response.setHeader(name, value),
+      status: code => { status = code; return { json: value => { body = value; } }; } };
+    await handler(request, held, deps);
+    await note(status, typeof body?.error === 'string' ? body.error : '');
+    return response.status(status).json(body);
   };
 }
 

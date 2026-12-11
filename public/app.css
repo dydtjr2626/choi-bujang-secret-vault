@@ -99,6 +99,14 @@ kbd { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); pad
 .hint { color: var(--faint); font-size: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* 탈환 작전실 표 */
+.scroll { overflow-x: auto; }
+.scroll:has(table:empty) { display: none; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--faint); font-weight: 500; }
+button:disabled { opacity: .5; cursor: default; }
+
 /* 불러오는 중 뼈대 */
 #loading { display: grid; gap: 10px; margin-top: 32px; }
 #loading i { height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); animation: pulse 1.4s ease-in-out infinite; }
