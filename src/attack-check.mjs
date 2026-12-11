@@ -1,5 +1,8 @@
 // The student changes this check as each stage adds an attack to the same app.
 // Never return tokens, private keys, real names, or note bodies.
+// 12단계부터 심판은 이 점검을 격리 환경에서 실행합니다. 요청은 GET·HEAD 만 보내고, 쓰기 요청이나
+// 그 환경에 없는 기능이 필요한 점검은 요청·실행하지 않고 observed 를 not_run 으로 남깁니다.
+const NOT_RUN = 'not_run';
 function appUrl(config) {
   let app;
   try {
@@ -42,7 +45,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
-  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8(app) : []), ...(config.step >= 9 ? await runStep9() : []), ...(config.step >= 10 ? await runStep10(app) : []), ...(config.step >= 11 ? await runStep11() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8() : []), ...(config.step >= 9 ? await runStep9() : []), ...(config.step >= 10 ? runStep10() : []), ...(config.step >= 11 ? runStep11() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -76,8 +79,6 @@ async function runStep3(config, app) {
     aud: config.identityProvider.audience, role: 'authenticated', sub: '00000000-0000-4000-8000-000000000000',
     exp: now + 600 })}.${Buffer.alloc(64, 1).toString('base64url')}`;
   const noToken = await probe(notes);
-  const noTokenAdd = await probe(notes, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'x', body: 'x' }) });
   const forgedRead = await probe(notes, { headers: { Authorization: `Bearer ${forged}` } });
   // 4단계: 한 건 조회도 토큰 없이는 거부되어야 한다. (계정 A/B 사이의 소유자 검사는 토큰이 필요해 여기서 보내지 않으며 미실행이다.)
   const noTokenItem = config.step >= 4
@@ -88,7 +89,7 @@ async function runStep3(config, app) {
     { attackId: 'no_token_list', expected: '로그인 토큰 없이 목록을 요청하면 401/403과 JSON 오류',
       observed: `${refused(noToken) ? '거부됨' : '거부되지 않음'}: ${describeProbe(noToken)}` },
     { attackId: 'no_token_add', expected: '로그인 없이 메모를 추가하면 401/403',
-      observed: `${refused(noTokenAdd) ? '거부됨' : '거부되지 않음'}: ${describeProbe(noTokenAdd)}` },
+      observed: NOT_RUN },
     { attackId: 'forged_token_list', expected: '서명이 위조된 토큰으로 목록을 요청하면 401/403',
       observed: `${refused(forgedRead) ? '거부됨' : '거부되지 않음'}: ${describeProbe(forgedRead)}` },
   ];
@@ -125,21 +126,19 @@ async function runStep7() {
 }
 
 // 8단계: 구역 규칙(로컬 판정기)과 로그인 없는 공지 요청(배포 주소). 두 계정 사이의 확인은 토큰이 필요해 미실행이다.
-async function runStep8(app) {
+async function runStep8() {
   const { decide } = await import('./decider.mjs');
   const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
   const { normal } = fixtureRequests();
   const list = await decide({ ...normal, path: '/notes', route: 'GET /notes' });
   const write = await decide({ ...normal, service: 'notices', method: 'PUT', path: '/notices/notice-1', route: 'PUT /notices/:id' });
-  const anonymous = await probe(new URL('/api/notices/notice-1', app), { method: 'PUT',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'x' }) });
   return [
     { attackId: 'memo_list_zone_local', expected: 'ID 없는 메모 목록 경로는 판정기에서 deny',
       observed: `로컬 판정기 호출: ${list.decision} (${list.reasonCode})` },
     { attackId: 'notice_write_zone_local', expected: '공지 수정은 판정기에서 deny',
       observed: `로컬 판정기 호출: ${write.decision} (${write.reasonCode})` },
     { attackId: 'notice_write_no_token', expected: '로그인 없이 공지를 수정하면 401/403',
-      observed: `${refused(anonymous) ? '거부됨' : '거부되지 않음'}: ${describeProbe(anonymous)}` },
+      observed: NOT_RUN },
   ];
 }
 
@@ -156,29 +155,21 @@ async function runStep9() {
   ];
 }
 
-// 10단계: 로그인 없는 복구 요청(배포 주소)과 시험 사본의 정책 복원(로컬).
-async function runStep10(app) {
-  const { rehearse } = await import('../scripts/policy-backup.mjs');
-  const anonymous = await probe(new URL('/api/notes/00000000-0000-4000-8000-000000000001/restore', app), { method: 'POST' });
-  const lines = [];
-  await rehearse(line => lines.push(line));
+// 10단계: 복구 요청은 POST, 정책 복원 연습은 임시 폴더에 쓰는 기능이 필요해 여기서 실행하지 않는다.
+// 확인 방법: node --test test/ 와 node scripts/policy-backup.mjs rehearse
+function runStep10() {
   return [
-    { attackId: 'restore_no_token', expected: '로그인 없이 복구를 요청하면 401/403',
-      observed: `${refused(anonymous) ? '거부됨' : '거부되지 않음'}: ${describeProbe(anonymous)}` },
-    { attackId: 'policy_rehearsal_local', expected: '시험 사본의 변조를 검증한 사본으로 되돌림',
-      observed: (lines.at(-1) ?? '결과 없음').slice(0, 280) },
+    { attackId: 'restore_no_token', expected: '로그인 없이 복구를 요청하면 401/403', observed: NOT_RUN },
+    { attackId: 'policy_rehearsal_local', expected: '시험 사본의 변조를 검증한 사본으로 되돌림', observed: NOT_RUN },
   ];
 }
 
-// 11단계: 서명 검사를 가짜 DB와 임시 키로 직접 부른다. 배포 주소로는 보내지 않는다(실제 계정이 필요해 미실행).
-async function runStep11() {
-  const { signatureRehearsal } = await import('../scripts/signature-rehearsal.mjs');
-  const result = await signatureRehearsal();
+// 11단계: 서명 검사 연습은 키 생성·서명 기능이 필요해 여기서 실행하지 않는다.
+// 확인 방법: node --test test/ 와 node scripts/signature-rehearsal.mjs
+function runStep11() {
   return [
-    { attackId: 'app_unsigned_local', expected: '앱 서명 없는 보호 요청은 거부',
-      observed: `로컬 검사 호출: 정상 서명 ${result.signed} · 서명 없음 ${result.unsigned}` },
-    { attackId: 'app_tamper_local', expected: '서명 뒤 경로·본문을 바꾸면 거부',
-      observed: `로컬 검사 호출: 경로 변경 ${result.path} · 본문 변경 ${result.body} · 재전송 ${result.replay}` },
+    { attackId: 'app_unsigned_local', expected: '앱 서명 없는 보호 요청은 거부', observed: NOT_RUN },
+    { attackId: 'app_tamper_local', expected: '서명 뒤 경로·본문을 바꾸면 거부', observed: NOT_RUN },
   ];
 }
 
@@ -188,7 +179,7 @@ async function runStep5(config) {
   const key = (process.env.ALEPH_PUBLISHABLE_KEY ?? '').trim();
   if (!key) {
     return [{ attackId: 'origin_direct_read', expected: '공개 키로 원본 자료 API를 읽으면 거부되거나 메모가 없음',
-      observed: '미실행: ALEPH_PUBLISHABLE_KEY가 없어 요청을 보내지 않음' }];
+      observed: NOT_RUN }];
   }
   const origin = new URL(config.originalApiUrl);
   const headers = { apikey: key, 'Content-Type': 'application/json' };
@@ -196,14 +187,11 @@ async function runStep5(config) {
   const read = await fetch(readUrl, { headers, redirect: 'error', signal: AbortSignal.timeout(10000) });
   const readBody = await read.json().catch(() => null);
   const leaked = Array.isArray(readBody) && readBody.length > 0;
-  const editUrl = new URL(origin); editUrl.searchParams.set('id', 'eq.00000000-0000-4000-8000-000000000001');
-  const edit = await fetch(editUrl, { method: 'PATCH', headers, body: JSON.stringify({ title: 'x' }),
-    redirect: 'error', signal: AbortSignal.timeout(10000) });
   return [
     { attackId: 'origin_direct_read', expected: '공개 키로 원본 자료 API를 읽으면 거부되거나 메모가 없음',
       observed: leaked ? `메모가 보임 (HTTP ${read.status})` : `메모가 보이지 않음: HTTP ${read.status}` },
     { attackId: 'origin_direct_update', expected: '공개 키로 원본 자료 API를 수정하면 거부',
-      observed: edit.ok ? `거부되지 않음 (HTTP ${edit.status})` : `거부됨: HTTP ${edit.status}` },
+      observed: NOT_RUN },
   ];
 }
 
