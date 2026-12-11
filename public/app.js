@@ -48,6 +48,9 @@ const TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', time
 // 저장한 뒤 내용이 바뀐 적이 있는지(수정·되돌리기). 시각은 서버(DB)가 기록한 값이다.
 const isEdited = note => new Date(note.updated_at) - new Date(note.created_at) > 1000;
 
+// 제목 옆 "n개 수정됨"은 이번에 연 화면에서 고친 메모만 센다. 새로고침·로그아웃하면 처음부터 센다.
+const editedIds = new Set();
+
 function noteTime(note) {
   const created = new Date(note.created_at);
   if (Number.isNaN(created.getTime())) return null;
@@ -100,7 +103,7 @@ function noteItem(note, index) {
   reset.textContent = '처음 내용';
   reset.title = '백업에서 처음 저장한 내용으로 되돌립니다';
   reset.addEventListener('click', async () => {
-    try { await api(`/api/notes/${note.id}/restore`, { method: 'POST' }); await refresh(); }
+    try { await api(`/api/notes/${note.id}/restore`, { method: 'POST' }); editedIds.add(note.id); await refresh(); }
     catch (error) { showError($('note-error'), describe(error)); }
   });
   actions.append(edit, reset, remove);
@@ -135,6 +138,7 @@ function noteItem(note, index) {
       try {
         await api(`/api/notes/${note.id}`, { method: 'PUT',
           body: JSON.stringify({ title: titleInput.value, body: bodyInput.value }) });
+        editedIds.add(note.id);
         await refresh();
       } catch (error) { showError($('note-error'), describe(error)); }
     });
@@ -150,7 +154,7 @@ async function refresh() {
     showError($('note-error'), '');
     $('notes').replaceChildren(...(notes.length ? notes.map(noteItem) : [Object.assign(document.createElement('li'),
       { className: 'empty', textContent: '아직 메모가 없습니다. 위에서 하나 남겨 보세요.' })]));
-    const edited = notes.filter(isEdited).length;
+    const edited = notes.filter(note => editedIds.has(note.id)).length;
     $('edited').textContent = edited ? `${edited}개 수정됨` : '';
     applySearch();
   } catch (error) {
@@ -177,6 +181,8 @@ function closeVault() {
   device.lock();
   resetWarRoom();
   deletedId = '';
+  editedIds.clear();
+  $('edited').textContent = '';
   $('vault').hidden = true;
   $('undo').hidden = true;
   $('notes').replaceChildren();
