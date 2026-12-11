@@ -155,3 +155,16 @@ test('11단계: 로그인 없이는 401, 모든 보호 자료 함수에 서명 �
   assert.deepEqual(await signatureRehearsal(), { signed: '허용', replay: 'SIGNATURE_REPLAYED',
     unsigned: 'DEVICE_SIGNATURE_REQUIRED', path: 'SIGNATURE_MISMATCH', body: 'SIGNATURE_MISMATCH' });
 });
+
+test('같은 확인 챌린지로는 앱 세션을 한 번만 연다', async () => {
+  const deps = fakeDeps();
+  const device = authenticator();
+  await call(handleDevice, deps, { method: 'POST', body: device.register });
+  deps.tables.devices[0].approved = true;
+  const challenge = (await call(handleDevice, deps)).body.challenge;
+  const body = device.assert(challenge, appKey().jwk);
+  assert.equal((await call(handleDevice, deps, { method: 'POST', body })).status, 200);
+  const again = await call(handleDevice, deps, { method: 'POST', body });
+  assert.deepEqual([again.status, again.body.error], [403, 'CHALLENGE_INVALID']);
+  assert.equal(deps.tables.app_sessions.length, 1);
+});

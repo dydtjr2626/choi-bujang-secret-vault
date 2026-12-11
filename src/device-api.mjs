@@ -102,6 +102,9 @@ export async function checkDevice(request, identity, deps, now = Date.now()) {
     .eq('device_id', session.data.device_id).eq('owner_id', identity.userId).maybeSingle();
   if (device.error) return [502, 'DEVICE_STORE_UNAVAILABLE'];
   if (device.data?.approved !== true) return [403, 'DEVICE_NOT_APPROVED'];
+  // 서명은 경로를 덮는다. 질의문의 id 로 서명한 것과 다른 자료를 고르지 못하게 한다.
+  const picked = request.query?.id;
+  if (picked !== undefined && picked !== new URL(request.url, APP).pathname.split('/')[3]) return [403, 'SIGNATURE_MISMATCH'];
   let valid = false;
   try {
     const key = createPublicKey({ key: session.data.public_key, format: 'jwk' });
@@ -209,6 +212,12 @@ export async function handleDevice(request, response, deps = runtimeDeps()) {
       const challenge = sha256(`${input.challenge}.${canonical(sessionKey)}`).toString('base64url');
       if (!verifyAssertion({ ...input, publicKey: stored.data.public_key, challenge })) {
         return send(response, 403, { error: 'DEVICE_PROOF_FAILED' });
+      }
+      // 확인에 쓴 챌린지는 한 번만 받는다. 같은 확인 값을 다시 보내 세션을 더 만들지 못하게 한다.
+      const spent = await deps.db.from('used_nonces')
+        .insert({ session_id: '00000000-0000-0000-0000-000000000000', nonce: input.challenge.split('.')[0] });
+      if (spent.error) {
+        return spent.error.code === '23505' ? send(response, 403, { error: 'CHALLENGE_INVALID' }) : unavailable();
       }
       const sessionId = randomUUID();
       const expiresAt = new Date(Date.now() + SESSION_MS).toISOString();

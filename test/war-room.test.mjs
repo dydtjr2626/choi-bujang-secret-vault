@@ -58,3 +58,16 @@ test('12단계: 로그인한 요청은 요청 ID와 가린 경로로 기록하�
   assert.deepEqual([tables.war_log[0].route, tables.war_log[0].status, tables.war_log[0].request_id],
     ['/api/notes/:id', 403, denied.headers['x-request-id']]);
 });
+
+test('서명 뒤 질의문 id 로 다른 자료를 고르면 거부한다', async () => {
+  const handler = withDevice(async (_request, response) => response.status(200).json({}));
+  const rows = { app_sessions: [{ device_id: 'a'.repeat(16), expires_at: new Date(Date.now() + 60000).toISOString() }],
+    devices: [{ approved: true }] };
+  const deps = fake(rows);
+  deps.db = { from: name => { const q = { select: () => q, eq: () => q, insert: async () => ({ error: null }),
+    maybeSingle: async () => ({ data: rows[name]?.[0] ?? null, error: null }) }; return q; } };
+  const out = await call(handler, deps, { url: '/api/notes/aaa?id=bbb', query: { id: 'bbb' }, headers: {
+    authorization: 'Bearer a', 'x-app-session': '00000000-0000-4000-8000-0000000000c1',
+    'x-app-time': String(Date.now()), 'x-app-nonce': 'n'.repeat(24), 'x-app-signature': 'AAAA' } });
+  assert.deepEqual([out.status, out.body.error], [403, 'SIGNATURE_MISMATCH']);
+});

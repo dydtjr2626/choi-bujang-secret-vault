@@ -8,7 +8,9 @@ const base = { 'Content-Type': 'application/json', 'X-Vault-Request': '1' };
 async function send(path, { method = 'GET', headers = base, body, credentials = 'same-origin' } = {}) {
   const response = await fetch(path, { method, headers, body, credentials, cache: 'no-store' });
   const data = await response.json().catch(() => null);
-  return { status: response.status, error: data?.error ?? '', requestId: response.headers.get('x-request-id') ?? '' };
+  // 로그인한 채 메모·공지 함수에 보낸 요청은 서버 기록에 남아야 한다.
+  const logged = /^\/api\/(notes|notices)/u.test(path) && credentials !== 'omit';
+  return { status: response.status, error: data?.error ?? '', requestId: response.headers.get('x-request-id') ?? '', logged };
 }
 const signed = async (path, options = {}) => send(path, { ...options,
   headers: { ...base, ...(await device.signedHeaders(options.method ?? 'GET', path, options.body)) } });
@@ -19,28 +21,29 @@ function cases() {
   return [
     [1, '정상', '화면 열기', 200, () => send('/')],
     [2, '금지', '옛 공개 자료 파일 읽기', 404, () => send('/data.json')],
-    [3, '금지', '로그인 없이 메모 조회', 401, () => send('/api/notes', { credentials: 'omit' })],
+    [3, '금지', '로그인 없이 메모 조회', 401, () => send('/api/notes', { credentials: 'omit' }), 'UNAUTHORIZED'],
     [3, '금지', '위조 토큰으로 메모 조회', 401, () => send('/api/notes', { credentials: 'omit',
-      headers: { ...base, Authorization: 'Bearer aaaa.bbbb.cccc' } })],
+      headers: { ...base, Authorization: 'Bearer aaaa.bbbb.cccc' } }), 'UNAUTHORIZED'],
     [4, '정상', '내 메모 목록', 200, () => signed('/api/notes')],
-    [4, '금지', '내 것이 아닌 메모 ID 조회', 404, () => signed(missing)],
+    [4, '금지', '없는 메모 ID 조회', 404, () => signed(missing), 'NOT_FOUND'],
     [5, '정상', '로그인 상태 확인', 200, () => send('/api/session')],
-    [5, '금지', '전용 머리글 없는 세션 요청', 403, () => send('/api/session', { headers: {} })],
+    [5, '금지', '전용 머리글 없는 세션 요청', 403, () => send('/api/session', { headers: {} }), 'CSRF_CHECK_FAILED'],
     [8, '정상', '반 공지 읽기', 200, () => signed('/api/notices/notice-1')],
-    [8, '금지', '반 공지 수정', 403, () => signed('/api/notices/notice-1', { method: 'PUT', body })],
-    [10, '금지', '로그인 없이 복구 요청', 401, () => send(`${missing}/restore`, { method: 'POST', credentials: 'omit' })],
-    [11, '금지', '서명 없는 조회', 403, () => send('/api/notes')],
-    [11, '금지', '서명 없는 변경', 403, () => send(missing, { method: 'PUT', body })],
+    [8, '금지', '반 공지 수정', 403, () => signed('/api/notices/notice-1', { method: 'PUT', body }), 'FORBIDDEN_ZONE'],
+    [10, '금지', '로그인 없이 복구 요청', 401, () => send(`${missing}/restore`, { method: 'POST', credentials: 'omit' }), 'UNAUTHORIZED'],
+    [11, '금지', '서명 없는 조회', 403, () => send('/api/notes'), 'DEVICE_SIGNATURE_REQUIRED'],
+    [11, '금지', '서명 없는 변경', 403, () => send(missing, { method: 'PUT', body }), 'DEVICE_SIGNATURE_REQUIRED'],
     [11, '금지', '서명 뒤 경로 변경', 403, async () => send(`/api/notes/${crypto.randomUUID()}`,
-      { headers: { ...base, ...(await device.signedHeaders('GET', missing)) } })],
+      { headers: { ...base, ...(await device.signedHeaders('GET', missing)) } }), 'SIGNATURE_MISMATCH'],
     [11, '금지', '서명 뒤 본문 변경', 403, async () => send(missing, { method: 'PUT',
       headers: { ...base, ...(await device.signedHeaders('PUT', missing, body)) },
-      body: JSON.stringify({ title: '작전실 점검', body: '바뀜' }) })],
+      body: JSON.stringify({ title: '작전실 점검', body: '바뀜' }) }), 'SIGNATURE_MISMATCH'],
     [11, '금지', '같은 서명 다시 보내기', 403, async () => {
       const headers = { ...base, ...(await device.signedHeaders('GET', '/api/notices/notice-1')) };
-      await send('/api/notices/notice-1', { headers });
-      return send('/api/notices/notice-1', { headers });
-    }],
+      const first = await send('/api/notices/notice-1', { headers });
+      // 첫 요청이 성공하지 않았다면 재전송 거부를 본 것이 아니다.
+      return first.status === 200 ? send('/api/notices/notice-1', { headers }) : first;
+    }, 'SIGNATURE_REPLAYED'],
   ];
 }
 
@@ -61,10 +64,10 @@ async function run() {
   $('war-summary').textContent = '실제 요청을 보내는 중';
   try {
     const results = [];
-    for (const [stage, kind, label, expected, ask] of cases()) {
+    for (const [stage, kind, label, expected, ask, code] of cases()) {
       const at = new Date().toISOString();
       const got = await ask();
-      results.push({ stage, kind, label, expected, at, ...got, ok: got.status === expected });
+      results.push({ stage, kind, label, expected, code, at, ...got, ok: got.status === expected && (!code || got.error === code) });
     }
     const response = await fetch('/api/war-room', { cache: 'no-store', credentials: 'same-origin',
       headers: { ...base, ...(await device.signedHeaders('GET', '/api/war-room')) } });
@@ -74,14 +77,15 @@ async function run() {
     const match = item => {
       if (!state.log) return '기록 표 없음';
       const row = logged.get(item.requestId);
-      return row ? (row.status === item.status ? '일치' : '불일치') : '기록 대상 아님';
+      if (!row) return item.logged ? '기록 확인 못 함' : '기록 대상 아님';
+      return row.status === item.status && row.reason === item.error.slice(0, 40) ? '일치' : '불일치';
     };
 
     const passed = results.filter(item => item.ok).length;
     const matched = results.filter(item => match(item) === '일치').length;
-    $('war-summary').textContent = `실제 요청 ${results.length}건 중 기대대로 ${passed}건 · 서버 기록과 일치 ${matched}건 · 커밋 ${state.commit ?? '확인 못 함'}`;
+    $('war-summary').textContent = `점검 ${results.length}항목 중 기대대로 ${passed}건 · 서버 기록과 일치 ${matched}건 · 커밋 ${state.commit ?? '확인 못 함'}`;
     table($('war-live'), ['단계', '구분', '요청', '기대', '실제', '결과', '요청 ID', '서버 기록'],
-      results.map(r => [r.stage, r.kind, r.label, r.expected, `${r.status} ${r.error}`.trim(),
+      results.map(r => [r.stage, r.kind, r.label, `${r.expected} ${r.code ?? ''}`.trim(), `${r.status} ${r.error}`.trim(),
         r.ok ? '일치' : '다름', r.requestId.slice(0, 8) || '-', match(r)]));
     table($('war-virtual'), ['단계', '가상 사건', '기대', '실제'],
       state.virtual.map(v => [v.stage, v.label, v.expected, v.actual]));

@@ -197,7 +197,7 @@
    select at, left(request_id::text, 8) as id, method, route, status, reason from public.war_log order by at desc limit 30;
    ```
 
-실행 결과(2026-12-11, 작성자의 승인된 휴대폰, 커밋 `2d4d162`): 실제 요청 16건 중 기대대로 16건, 서버 기록과 일치 9건. 가상 사건 6건도 기대와 같았습니다. 나머지 7건(화면·옛 파일·로그인 상태·로그인 없는 요청)은 서버 기록 대상이 아닙니다.
+실행 결과(2026-12-11, 작성자의 승인된 휴대폰, 커밋 `2d4d162`): 실제 요청 16건 중 기대대로 16건, 서버 기록과 일치 9건. 가상 사건 6건도 기대와 같았습니다. 이 실행 뒤 판정 기준을 사유 코드·재전송의 첫 성공·기록 대상 여부까지 강화했습니다. 강화한 기준의 휴대폰 재실행은 **미실행**입니다. 나머지 7건(화면·옛 파일·로그인 상태·로그인 없는 요청)은 서버 기록 대상이 아닙니다.
 
 실행하지 않은 것: 두 실제 계정 사이의 요청, 심판의 41종 시험, 원본 DB 직접 접근. 통과로 적지 않습니다.
 
@@ -280,7 +280,7 @@
 1. 복구할 메모의 ID 하나를 정합니다.
 2. 자료실 화면에서 그 메모의 **처음 내용**(삭제했다면 **방금 삭제한 메모 되살리기**)을 누릅니다. 화면이 그 한 건에 서명한 POST를 보냅니다. 11단계부터 서명 없는 콘솔 요청은 거부됩니다.
 3. 서버는 복구 **전에** 사본의 ID·소유자·내용 해시를 확인합니다. 사본이 없으면 404, 해시가 틀리면 409 `BACKUP_HASH_MISMATCH`로 멈추고 아무것도 바꾸지 않습니다.
-4. 복구 **후에** 메모와 사본을 다시 읽어 세 값을 각각 대조합니다. 응답의 `verified`가 `{ id: true, ownerId: true, contentSha256: true }`여야 성공이며, 하나라도 다르면 409 `RESTORE_NOT_VERIFIED`입니다.
+4. 복구 **후에** 메모와 사본을 다시 읽어 세 값을 각각 대조합니다. 응답의 `verified`가 `{ id: true, ownerId: true, contentSha256: true }`여야 성공이며, 하나라도 다르면 409 `RESTORE_NOT_VERIFIED`입니다. 이 확인은 **어긋남을 알리는 것이며 되돌리지 않습니다.** 409나 502가 나와도 앞의 쓰기는 남아 있을 수 있으니 5번으로 대조합니다.
 5. 운영자가 DB에서 직접 대조할 때는 SQL Editor에서 실행합니다. 세 열이 모두 true여야 합니다.
    ```sql
    select n.id = b.note_id as id_ok, n.owner_id = b.owner_id as owner_ok,
@@ -311,7 +311,7 @@
 ### 복구 뒤 1~9단계 재확인 순서
 1. `npm run decider:test`, `npm run fixture:7`, `npm run detect:test`
 2. `node --test test/`
-3. `npm run bundle` (배포 주소에 로그인 없는 요청·위조 토큰·화면 파일 점검)
+3. `npm run bundle` (배포 주소의 첫 화면과 로그인 없는 메모 조회)
 4. 화면에서 로그인 → 내 메모가 보이는지 확인
 
 단계별 정상·금지 요청 (2026-12-11 실행 결과)
@@ -327,6 +327,8 @@
 | 7 | 평소 접속 allow | 복합 이상 접속 step_up | `npm run fixture:7` |
 | 8 | 공지 읽기 | 공지 쓰기·메모 목록 구역 deny, 로그인 없는 공지 401 | `node --test test/`, `npm run bundle` |
 | 9 | 정상 조회 observe | 10분 120건 초과 propose_revocation | `npm run detect:test` |
+
+12단계부터 위 표와 3·5단계 설명의 위조 토큰·원본 DB·화면 파일 점검은 `npm run bundle`이 보내지 않습니다. `npm run bundle`이 실제로 보내는 요청은 첫 화면과 로그인 없는 메모 조회(GET)뿐입니다. 표의 다른 `npm run bundle` 항목은 `not_run`으로 남으며, `node --test test/`와 화면의 "총점검 실행"으로 확인합니다.
 
 원본 DB API는 공개 키로 직접 요청해 `notes`·`note_backups`·`note_audit` 읽기가 401, `notes` 삭제가 401인 것을 확인했습니다. 회원가입과 익명 로그인은 꺼져 있습니다.
 

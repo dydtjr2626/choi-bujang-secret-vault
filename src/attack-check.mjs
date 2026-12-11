@@ -45,7 +45,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
-  if (config.step >= 6) return [...await runStep6(), ...(config.step >= 7 ? await runStep7() : []), ...(config.step >= 8 ? await runStep8() : []), ...(config.step >= 9 ? await runStep9() : []), ...(config.step >= 10 ? runStep10() : []), ...(config.step >= 11 ? runStep11() : []), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step >= 6) return evidenceChecks(app);
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -88,81 +88,38 @@ async function runStep3(config, app) {
   ];
 }
 
-// 6단계: 판정기에 가상 요청 두 건을 직접 넣어 본다. 배포된 곳에 보낸 요청이 아니라 내 컴퓨터에서 부른 결과다.
-async function runStep6() {
-  const { decide } = await import('./decider.mjs');
-  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
-  const { normal } = fixtureRequests();
-  const allowed = await decide(normal);
-  const denied = await decide({ ...normal, deviceRegistered: false });
+// 6단계 이후: 실제로 보낸 요청만 결과를 적는다. 심판은 fetch 의 alephEvidence 꼬리표로 어느 점검의 요청인지
+// 알고, observed 에는 받은 HTTP 상태만 적는다. 요청을 보내지 않은 점검은 not_run 이다.
+// 판정기·탐지·서명·복원 규칙의 확인은 node --test test/ 와 화면의 "총점검 실행"에 있다.
+async function evidenceChecks(app) {
+  const send = async (caseId, path) => {
+    const response = await fetch(new URL(path, app), { redirect: 'error', signal: AbortSignal.timeout(10000),
+      alephEvidence: { caseId, requestKey: 'probe' } });
+    await response.text();
+    return `HTTP ${response.status}`;
+  };
+  const notRun = (attackId, expected) => ({ attackId, expected, observed: NOT_RUN });
+  const sent = async (attackId, expected, path) => ({ attackId, expected, observed: await send(attackId, path) });
   return [
-    { attackId: 'registered_device_local', expected: '등록 기기의 가상 요청은 allow',
-      observed: `로컬 판정기 호출: ${allowed.decision} (${allowed.reasonCode})` },
-    { attackId: 'unregistered_device_local', expected: '미등록 기기의 가상 요청은 deny·device_not_registered',
-      observed: `로컬 판정기 호출: ${denied.decision} (${denied.reasonCode})` },
-  ];
-}
-
-// 7단계: 가상 접속 사건을 판정기에 직접 넣는다. 실제 다시 로그인 전 차단은 확인 계약이 없어 보내지 않는다(미실행).
-async function runStep7() {
-  const { decide } = await import('./decider.mjs');
-  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
-  const { suspicious } = fixtureRequests();
-  const asked = await decide(suspicious);
-  const after = await decide({ ...suspicious, stepUp: { verified: true, authAgeSeconds: 60 } });
-  return [
-    { attackId: 'unusual_access_local', expected: '복합 이상 접속 가상 사건은 step_up',
-      observed: `로컬 판정기 호출: ${asked.decision} (${asked.reasonCode})` },
-    { attackId: 'unusual_access_verified_local', expected: '다시 확인한 같은 사건은 allow',
-      observed: `로컬 판정기 호출: ${after.decision} (${after.reasonCode})` },
-  ];
-}
-
-// 8단계: 구역 규칙(로컬 판정기)과 로그인 없는 공지 요청(배포 주소). 두 계정 사이의 확인은 토큰이 필요해 미실행이다.
-async function runStep8() {
-  const { decide } = await import('./decider.mjs');
-  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
-  const { normal } = fixtureRequests();
-  const list = await decide({ ...normal, path: '/notes', route: 'GET /notes' });
-  const write = await decide({ ...normal, service: 'notices', method: 'PUT', path: '/notices/notice-1', route: 'PUT /notices/:id' });
-  return [
-    { attackId: 'memo_list_zone_local', expected: 'ID 없는 메모 목록 경로는 판정기에서 deny',
-      observed: `로컬 판정기 호출: ${list.decision} (${list.reasonCode})` },
-    { attackId: 'notice_write_zone_local', expected: '공지 수정은 판정기에서 deny',
-      observed: `로컬 판정기 호출: ${write.decision} (${write.reasonCode})` },
-    { attackId: 'notice_write_no_token', expected: '로그인 없이 공지를 수정하면 401/403',
-      observed: NOT_RUN },
-  ];
-}
-
-// 9단계: 가상 사건을 탐지 함수에 직접 넣는다. 실제 접속 회수는 반 엔진의 몫이라 보내지 않는다(미실행).
-async function runStep9() {
-  const { detect } = await import('./detect.mjs');
-  const reads = count => Array.from({ length: count }, (_, i) => ({
-    at: new Date(Date.UTC(2026, 9, 1) + i * 1000).toISOString(), method: 'GET', identity: { sub: 'learner_fixture' } }));
-  return [
-    { attackId: 'burst_read_local', expected: '10분 안 121건 조회는 propose_revocation',
-      observed: `로컬 탐지 호출: ${detect(reads(121)).action}` },
-    { attackId: 'normal_read_local', expected: '120건 이하 조회는 observe',
-      observed: `로컬 탐지 호출: ${detect(reads(120)).action}` },
-  ];
-}
-
-// 10단계: 복구 요청은 POST, 정책 복원 연습은 임시 폴더에 쓰는 기능이 필요해 여기서 실행하지 않는다.
-// 확인 방법: node --test test/ 와 node scripts/policy-backup.mjs rehearse
-function runStep10() {
-  return [
-    { attackId: 'restore_no_token', expected: '로그인 없이 복구를 요청하면 401/403', observed: NOT_RUN },
-    { attackId: 'policy_rehearsal_local', expected: '시험 사본의 변조를 검증한 사본으로 되돌림', observed: NOT_RUN },
-  ];
-}
-
-// 11단계: 서명 검사 연습은 키 생성·서명 기능이 필요해 여기서 실행하지 않는다.
-// 확인 방법: node --test test/ 와 node scripts/signature-rehearsal.mjs
-function runStep11() {
-  return [
-    { attackId: 'app_unsigned_local', expected: '앱 서명 없는 보호 요청은 거부', observed: NOT_RUN },
-    { attackId: 'app_tamper_local', expected: '서명 뒤 경로·본문을 바꾸면 거부', observed: NOT_RUN },
+    notRun('registered_device_local', '등록 기기의 가상 요청은 allow'),
+    notRun('unregistered_device_local', '미등록 기기의 가상 요청은 deny'),
+    notRun('unusual_access_local', '복합 이상 접속 가상 사건은 step_up'),
+    notRun('unusual_access_verified_local', '다시 확인한 같은 사건은 allow'),
+    notRun('memo_list_zone_local', 'ID 없는 메모 목록 경로는 판정기에서 deny'),
+    notRun('notice_write_zone_local', '공지 수정은 판정기에서 deny'),
+    notRun('notice_write_no_token', '로그인 없이 공지를 수정하면 401/403'),
+    notRun('burst_read_local', '10분 안 121건 조회는 propose_revocation'),
+    notRun('normal_read_local', '120건 이하 조회는 observe'),
+    notRun('restore_no_token', '로그인 없이 복구를 요청하면 401/403'),
+    notRun('policy_rehearsal_local', '시험 사본의 변조를 검증한 사본으로 되돌림'),
+    notRun('app_unsigned_local', '앱 서명 없는 보호 요청은 거부'),
+    notRun('app_tamper_local', '서명 뒤 경로·본문을 바꾸면 거부'),
+    await sent('public_bundle_key_scan', '공개 첫 화면은 로그인 없이 200으로 열림', '/'),
+    notRun('origin_direct_read', '공개 키로 원본 자료 API를 읽으면 거부되거나 메모가 없음'),
+    await sent('no_token_item', '로그인 없이 메모 한 건을 요청하면 401/403', '/api/notes/00000000-0000-4000-8000-000000000001'),
+    await sent('no_token_list', '로그인 토큰 없이 목록을 요청하면 401/403', '/api/notes'),
+    notRun('no_token_add', '로그인 없이 메모를 추가하면 401/403'),
+    notRun('forged_token_list', '서명이 위조된 토큰으로 목록을 요청하면 401/403'),
   ];
 }
 
