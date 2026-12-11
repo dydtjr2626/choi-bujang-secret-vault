@@ -31,7 +31,7 @@ const hasNotes = (data, marker) => data?.sampleMarker === marker
   && Array.isArray(data.notes) && data.notes.length > 0;
 
 export async function runAttackChecks(config) {
-  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5) {
+  if (config.step !== 1 && config.step !== 2 && config.step !== 3 && config.step !== 4 && config.step !== 5 && config.step !== 6) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
   const app = appUrl(config);
@@ -42,6 +42,7 @@ export async function runAttackChecks(config) {
       observed: hasNotes(data, config.sampleMarker) ? '비로그인 요청에서 공개 가상 메모 확인 표시가 보임' : `비로그인 요청에서 확인 표시가 보이지 않음 (HTTP ${status})` }];
   }
   if (config.step === 5) return [...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
+  if (config.step === 6) return [...await runStep6(), ...await scanPublicFiles(app), ...await runStep5(config), ...await runStep3(config, app)];
   if (config.step === 3 || config.step === 4) return runStep3(config, app);
   // 2단계: 정적 파일에는 메모가 없어야 하고, 서버 함수는 (로그인이 없으므로) 아직 열려 있다.
   const staticRead = await readJson(new URL('/data.json', app));
@@ -90,6 +91,21 @@ async function runStep3(config, app) {
       observed: `${refused(noTokenAdd) ? '거부됨' : '거부되지 않음'}: ${describeProbe(noTokenAdd)}` },
     { attackId: 'forged_token_list', expected: '서명이 위조된 토큰으로 목록을 요청하면 401/403',
       observed: `${refused(forgedRead) ? '거부됨' : '거부되지 않음'}: ${describeProbe(forgedRead)}` },
+  ];
+}
+
+// 6단계: 판정기에 가상 요청 두 건을 직접 넣어 본다. 배포된 곳에 보낸 요청이 아니라 내 컴퓨터에서 부른 결과다.
+async function runStep6() {
+  const { decide } = await import('./decider.mjs');
+  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
+  const { normal } = fixtureRequests();
+  const allowed = await decide(normal);
+  const denied = await decide({ ...normal, deviceRegistered: false });
+  return [
+    { attackId: 'registered_device_local', expected: '등록 기기의 가상 요청은 allow',
+      observed: `로컬 판정기 호출: ${allowed.decision} (${allowed.reasonCode})` },
+    { attackId: 'unregistered_device_local', expected: '미등록 기기의 가상 요청은 deny·device_not_registered',
+      observed: `로컬 판정기 호출: ${denied.decision} (${denied.reasonCode})` },
   ];
 }
 
