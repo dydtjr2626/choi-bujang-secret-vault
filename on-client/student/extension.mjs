@@ -822,6 +822,122 @@ function renderExplanation(input) {
   return root;
 }
 
+// ---- 19단계: 보안 조치 요청 상태와 실제 결과 구분 ----
+// 이 함수는 표시만 한다. 버튼·요청·확인 번호(티켓)는 만들거나 저장하지 않고, 조치 준비·집행·재조회는 제공 화면의 버튼을 쓴다.
+
+const ACTION_STATUS_TEXT = {
+  idle: ['아직 미실행(idle)', '조치는 아직 준비되거나 전달되지 않았습니다.'],
+  loading: ['조치 준비 또는 결과 조회 중(loading)', '서버 응답을 기다리는 중이며 결과가 아직 확인되지 않았습니다.'],
+  prepared: ['준비됨·미실행(prepared)', '사람이 대상과 조치를 확인하고 제공 화면의 집행 버튼을 눌러야 서버에 전달됩니다. 아직 서버에 전달되지 않았습니다.'],
+  executing: ['서버에 전달 중(executing)', '요청을 보내는 중이며 결과가 아직 확인되지 않았습니다. 같은 조치를 다시 누르지 마세요.'],
+  pending: ['서버 접수·처리 중(pending)', '서버가 요청을 받았다는 응답(ACK)은 효과가 확인됐다는 뜻이 아닙니다. 결과가 아직 확인되지 않았습니다. 제공 화면의 「연동 시스템 결과만 재조회」로 결과만 다시 조회하세요.'],
+  succeeded: ['효과 확인(succeeded)', '연동 시스템이 효과를 직접 관측했습니다.'],
+  denied: ['거절(denied)', '연동 시스템이 이 조치를 거절했습니다. 효과가 적용되지 않았을 수 있으나 재조회로 결과를 확인하세요.'],
+  failed: ['실패(failed)', '연동 시스템이 이 조치를 처리하지 못했습니다.'],
+  unknown: ['결과 불명(unknown)', '효과가 있다고도 없다고도 판단하지 마세요. 조치를 다시 보내지 말고 제공 화면의 「연동 시스템 결과만 재조회」로 결과만 다시 조회하세요.'],
+  expired: ['확인 기한 지남(expired)', '이번 준비로는 집행할 수 없습니다. 조치를 다시 준비하세요.'],
+  error: ['요청 처리 안 됨(error)', '요청이 처리되지 않았습니다. 아래 원인을 확인하세요.'],
+};
+
+function safeActionId(value) {
+  return typeof value === 'string' && value !== '' && value.length <= 120 && !SECRET_LIKE.test(value) ? value : null;
+}
+
+// 입력에 있는 값만 글자로 보여 준다. 없으면 만들어 채우지 않고 줄 자체를 생략한다.
+function actionFacts(event, actionId, target, receipt, expiresAt) {
+  const facts = [];
+  const eventId = event && safeActionId(event.id);
+  if (eventId) facts.push(row('사건 ID(event.id)', eventId));
+  if (event && Array.isArray(event.evidence)) {
+    const ids = event.evidence.map((e) => e && safeActionId(e.id)).filter(Boolean);
+    if (ids.length > 0) facts.push(row('근거 ID(evidence)', ids.join(', ')));
+  }
+  const action = safeActionId(actionId);
+  if (action) facts.push(row('조치(actionId)', action));
+  if (target && typeof target === 'object') {
+    const id = safeActionId(target.id);
+    if (id) facts.push(row('실제 대상(target.id)', id));
+    if (Number.isSafeInteger(target.generation)) facts.push(row('대상 세대(target.generation)', String(target.generation)));
+  }
+  if (receipt && typeof receipt === 'object') {
+    const request = safeActionId(receipt.requestId);
+    const receiptId = safeActionId(receipt.receiptId);
+    if (request) facts.push(row('요청 ID(requestId)', request));
+    if (receiptId) facts.push(row('영수증 ID(receiptId)', receiptId));
+    if (Number.isSafeInteger(receipt.version)) facts.push(row('버전(version)', String(receipt.version)));
+  }
+  if (typeof expiresAt === 'string' && expiresAt !== '') facts.push(row('사람 확인 기한(confirmationExpiresAt)', shortText(expiresAt, '확인 불가')));
+  return facts;
+}
+
+// 호출마다 새로 그리므로 새 입력이 오면 이전 대상·요청·결과가 남지 않는다.
+function renderAction(input) {
+  const s = input && typeof input === 'object' ? input : {};
+  const event = s.event && typeof s.event === 'object' ? s.event : null;
+  const receipt = s.receipt && typeof s.receipt === 'object' ? s.receipt : null;
+  const observation = s.observation && typeof s.observation === 'object' ? s.observation : null;
+  let status = Object.hasOwn(ACTION_STATUS_TEXT, s.status) ? s.status : null;
+  const root = node('div', null, 'action-view');
+  root.setAttribute('data-student-action-state', status || 'unknown');
+
+  // 받은 결과가 현재 사건·조치와 다르면 현재 조치의 결과로 쓰지 않는다.
+  let mismatch = false;
+  if (receipt) {
+    if (receipt.eventId !== undefined && event && receipt.eventId !== event.id) mismatch = true;
+    if (receipt.actionId !== undefined && s.actionId !== undefined && s.actionId !== null && receipt.actionId !== s.actionId) mismatch = true;
+  }
+  // 서버가 효과를 확인했다(effectApplied===true)고 알려 준 succeeded만 효과 확인으로 본다.
+  const effectConfirmed = status === 'succeeded' && observation !== null && observation.effectApplied === true
+    && typeof observation.observedAt === 'string' && observation.observedAt !== '' && !mismatch;
+  if (status === 'succeeded' && !effectConfirmed) status = 'unknown';
+  if (mismatch && status !== null && status !== 'idle' && status !== 'error') status = 'unknown';
+
+  if (status === null) {
+    root.append(node('p', '조치 상태 확인 불가', 'status-unknown'));
+    root.append(node('p', '알 수 없는 상태입니다. 성공이나 효과 없음으로 판단하지 말고 결과만 다시 조회하세요.', 'decision-note'));
+    return root;
+  }
+
+  const [title, note] = effectConfirmed ? ['효과 확인(succeeded)', '연동 시스템이 효과를 직접 관측했습니다.'] : ACTION_STATUS_TEXT[status];
+  root.append(node('p', title, effectConfirmed ? 'status-ok' : (status === 'idle' ? 'status-empty' : 'status-unknown')));
+  root.append(node('p', note, 'decision-note'));
+  if (mismatch) root.append(node('p', '받은 결과가 현재 사건·조치와 맞지 않아 현재 조치의 결과로 쓰지 않습니다.', 'identity-warning'));
+
+  if (effectConfirmed) {
+    root.append(row('관측 시각(observedAt)', shortText(observation.observedAt, '확인 불가')));
+    root.append(row('effectApplied', 'true'));
+    root.append(row('영수증 ID(receiptId)', (receipt && safeActionId(receipt.receiptId)) || '확인 불가', !(receipt && safeActionId(receipt.receiptId))));
+  } else if (observation && status === 'unknown') {
+    root.append(node('p', '받은 관측값은 효과 확인 조건을 채우지 못해 결과로 쓰지 않습니다.', 'decision-note'));
+  }
+
+  if (status === 'denied' || status === 'failed' || status === 'error') {
+    const err = s.error && typeof s.error === 'object' ? s.error : null;
+    const code = err && typeof err.code === 'string' && !SECRET_LIKE.test(err.code) && err.code.length <= 60 ? err.code : '';
+    if (code) root.append(row('오류 코드(code)', code));
+    root.append(row('메시지(message)', safeMessage((err && err.message) || s.message)));
+  } else if (status === 'unknown' && s.error && typeof s.error === 'object' && typeof s.error.code === 'string' && !SECRET_LIKE.test(s.error.code)) {
+    root.append(row('오류 코드(code)', s.error.code));
+  }
+  if (receipt && receipt.superseded === true) root.append(node('p', '이전 조회는 최신 결과를 대신하지 않습니다(superseded).', 'decision-note'));
+
+  for (const fact of actionFacts(event, s.actionId, s.target, receipt, s.confirmationExpiresAt)) root.append(fact);
+
+  if (status === 'idle') {
+    root.append(node('p', '조치를 실제로 처리하는 연동 시스템 연결이 준비되지 않았고, 지원하는 조치가 없는 기록에는 「조치 준비」 버튼이 나오지 않는 것이 정상입니다.', 'decision-note'));
+  }
+  root.append(node('p', '조치 준비·집행·재조회는 제공 화면의 버튼으로만 합니다. 이 칸은 상태만 보여 줍니다.', 'decision-note'));
+
+  // 속성은 사건 ID와 요청 ID가 모두 있는, 현재 사건과 맞는 상태에만 붙인다.
+  const eventId = event && safeActionId(event.id);
+  const requestId = receipt && safeActionId(receipt.requestId);
+  if (eventId && requestId && !mismatch && status !== 'idle' && status !== 'error') {
+    root.setAttribute('data-student-action-event', eventId);
+    root.setAttribute('data-student-action-request', requestId);
+  }
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity,
@@ -831,6 +947,6 @@ export function createStudentView() {
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection,
     renderExplanation,
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction,
   };
 }

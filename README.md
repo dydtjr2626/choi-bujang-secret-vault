@@ -447,3 +447,14 @@ delete from public.app_sessions where device_id = '<16자리>';
 - 성공 화면: 사건 ID, "AI 설명(참고용)"과 요약, 인용한 근거 "ID — 근거 글", 규칙 "ID — 글", 현재 상태 세 값, 확인할 수 없는 상태 목록(접속·세션·기기별 "확인 불가(unknown)", 없으면 "없음"), 제안(없으면 지원 조치가 없어서인지 AI가 제안하지 않아서인지, 있으면 action·reason과 "사람 확인이 필요하며 실행되지 않았습니다"). 실행 버튼은 만들지 않았습니다. 모든 값은 `textContent`로만 넣고, 호출마다 새로 그려 다른 기록 선택·새로고침·실패 때 이전 설명과 표식이 남지 않습니다.
 - 확인한 것: `node --check`, 실제 앱(`--demo`)에서 기록 고르기 전 안내 → 「AI 설명 요청」 실패 화면(표식 없음) → 13~17단계 칸 회귀 없음 → 업무 앱 판정이 AI 실패와 무관하게 동작, 모의 입력(성공 두 기록, 다른 기록의 근거, 없는 근거 ID, 근거 없음, executed:true, 사람 확인 없음, 제안 있음·없음, event 없음+error, 열쇠 문자열이 섞인 메시지).
 - 확인하지 못한 것: 실제 AI가 성공적으로 답한 화면(운영 측 앱 권한이 준비되지 않아 설명 요청이 `ON_AI_PROVISIONING_PENDING`으로 실패합니다). 포털 안내대로 확인을 위해 유료 요청을 반복하지 않았습니다.
+
+## 5차 방어전 · 19단계 (보안 조치 요청 상태와 실제 결과 구분)
+
+- `on-client/student/extension.mjs`의 `renderAction`을 구현했습니다. 앞 단계 함수는 그대로입니다.
+- 조치 준비·집행·재조회 버튼, POST 요청, 확인 번호(티켓)는 학생 코드에 만들지 않았습니다. 이 칸은 상태만 보여 주고, 조작은 제공 화면 버튼을 쓰도록 안내합니다.
+- 상태마다 뜻이 다른 문장을 원래 값과 함께 보여 줍니다: idle(아직 미실행), loading, prepared(준비됨·미실행, 확인 기한), executing(서버에 전달 중), pending(서버 접수·처리 중, ACK는 효과 확인이 아님), succeeded, denied, failed, unknown(효과 있음·없음 판단 금지, 결과만 재조회), expired(다시 준비), error(code·message). executing·pending은 "결과가 아직 확인되지 않았습니다"만 전하고 끝났다는 뜻의 문장을 쓰지 않습니다.
+- "효과 확인(succeeded)"은 status가 succeeded이고 `observation.effectApplied === true`이며 관측 시각이 있고 받은 결과가 현재 사건·조치와 맞을 때만 나옵니다. 이때 관측 시각, `effectApplied: true`, receiptId를 함께 보여 줍니다. 그 밖의 succeeded(효과 false, 관측값 없음, 문자열 "true" 등)는 "결과 불명"으로 처리합니다.
+- 현재 사건 ID, 근거 ID, actionId, target.id·generation, requestId, receiptId, version은 입력에 있는 것만 글자로 보여 줍니다. 결과의 eventId·actionId가 현재 값과 다르면 현재 조치의 결과로 쓰지 않고 결과 불명으로 처리합니다. 오류 메시지의 열쇠 모양 문자열은 "표시하지 않음"으로 바꿉니다.
+- 호출마다 새로 그려 새 입력이 오면 이전 대상·요청·결과가 남지 않습니다. `data-student-action-event`(event.id)와 `data-student-action-request`(receipt.requestId)는 둘 다 있고 현재 사건과 맞는 상태에만 붙입니다(idle·error·불일치에는 붙이지 않음).
+- 확인한 것: `node --check`, 실제 앱(`--demo`)에서 기록에 지원 조치가 없을 때 「조치 준비」 버튼이 없고 "지원하는 조치가 없는 기록에는 버튼이 나오지 않는 것이 정상" 안내가 보이는 것(집행 버튼은 비활성), 모의 입력으로 모든 상태·효과 확인 조건·사건/조치 불일치·열쇠 문자열·새 입력 교체.
+- 확인하지 못한 것: 실제 연동 시스템에 조치를 준비·집행·재조회한 결과(집행기 연결이 아직 없고, 시험 삼아 집행을 요청하지 않았습니다). 실제 학생 계정의 조치 처리 결과는 기다림(UNV)입니다.
