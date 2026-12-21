@@ -395,3 +395,10 @@ delete from public.app_sessions where device_id = '<16자리>';
 [AGENTS.md](AGENTS.md)를 먼저 읽히고 한 번에 한 제작 단위만 요청하세요. 2단계에서 `public/data.json`을 복사하는 1단계 빌드 흐름을, 3단계에서 로그인과 허용 경로를 이미 추가했습니다. 5단계의 원본 API 주소, 6단계 이후 정책 규칙은 해당 단계 원고와 계약에 맞춰 추가합니다. 비밀번호·토큰·서버 전용 키·실제 학생 기록을 코드, Git, 제출 묶음에 넣지 않습니다.
 
 `src/decider.mjs`와 `src/detect.mjs`의 로컬 시험은 반 엔진이나 운영 심판의 결과가 아닙니다. 1단계 이후 제출 묶음 계약 `aleph.defense.submission.v2`는 `scripts/bundle.mjs`에 남아 있으며, 코딩 도구가 해당 단계의 최신 배포 주소와 Git 원격을 맞춘 뒤 사용합니다.
+
+## 4차 방어전 · 13단계 (케셰브 앱)
+
+- 시작 틀 0.2.21의 `on-client/` 폴더를 이 프로젝트에 그대로 넣었습니다. 1~12단계 파일(자료실)은 건드리지 않았습니다. `.vercelignore`로 `on-client`는 자료실 배포에서 제외합니다.
+- 13단계 구현: `on-client/student/extension.mjs`의 `renderIdentity`. 로그인 사용자·기기·세션을 loading / ok / error와 demo / disconnected / unknown 모드별로 표시합니다. 기기 `noncompliant`와 세션 `expired`·`revoked`는 글자로 "주의 필요"를 붙입니다. 호출할 때마다 새 DOM을 돌려주므로 오류 때는 이전 사용자 값이 남지 않습니다. `createElement`와 `textContent`만 사용했고 `innerHTML`은 쓰지 않았습니다.
+- 확인한 것: 문법 검사(`npm run check`), `--demo` 실행에서 학생 칸 표시, 모의 입력(ok·error·loading·값 없음) 점검.
+- 확인하지 않은 것: 실제 서버 연결(기본 실행은 연결 없음), 1280px 이상 화면에서 세 메뉴 키보드 이동을 직접 눌러 본 확인.
