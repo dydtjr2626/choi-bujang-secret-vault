@@ -402,3 +402,11 @@ delete from public.app_sessions where device_id = '<16자리>';
 - 13단계 구현: `on-client/student/extension.mjs`의 `renderIdentity`. 로그인 사용자·기기·세션을 loading / ok / error와 demo / disconnected / unknown 모드별로 표시합니다. 기기 `noncompliant`와 세션 `expired`·`revoked`는 글자로 "주의 필요"를 붙입니다. 호출할 때마다 새 DOM을 돌려주므로 오류 때는 이전 사용자 값이 남지 않습니다. `createElement`와 `textContent`만 사용했고 `innerHTML`은 쓰지 않았습니다.
 - 확인한 것: 문법 검사(`npm run check`), `--demo` 실행에서 학생 칸 표시, 모의 입력(ok·error·loading·값 없음) 점검.
 - 확인하지 않은 것: 실제 서버 연결(기본 실행은 연결 없음), 1280px 이상 화면에서 세 메뉴 키보드 이동을 직접 눌러 본 확인.
+
+### 14단계 · 업무 앱 접근 판정
+
+- `on-client/student/extension.mjs`의 `renderDecision`만 추가했습니다. `renderIdentity`(13단계)와 다른 함수는 그대로입니다.
+- idle은 "앱을 골라 접속을 요청하세요", loading은 "판정 확인 중"으로 표시합니다. 판정은 한국어 뜻과 원래 값을 함께 적습니다: 접근 허용(allow), 접근 거부(deny), 추가 확인 필요(challenge), 확인 불가(unknown). 판정 이유와 판정 시각을 함께 보여 줍니다.
+- 네 값 밖의 값, 값 없음, 계약에 없는 상태는 모두 확인 불가(unknown)로 처리하고 받은 값을 글자로만 덧붙입니다. error는 "요청 실패: 서버 message"와 "접근 거부 판정이 아닙니다" 안내를 보여 줍니다.
+- 확인한 것: `npm run check`, `--demo` 실행에서 세 앱(허용·거부·추가 확인)을 눌러 학생 칸 표시 확인, 모의 입력(unknown·대문자 값·HTML 문자열·값 없음·error·loading·idle) 점검.
+- 확인하지 않은 것: 실제 서버 연결, 키보드로만 앱을 선택하는 조작.

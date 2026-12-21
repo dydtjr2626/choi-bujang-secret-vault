@@ -167,10 +167,86 @@ function renderIdentity(input) {
   return root;
 }
 
+// ---- 14단계: 업무 앱 접근 판정 표시 ----
+
+// 판정 코드 → 한국어 뜻과 설명. 이 네 값 밖의 값은 모두 확인 불가로 처리한다.
+const DECISIONS = {
+  allow: {
+    label: '접근 허용',
+    note: '정책상 접근 허용 판정입니다. 실제 앱 접속 성공을 보장하지 않습니다.',
+  },
+  deny: {
+    label: '접근 거부',
+    note: '정책상 접근 거부 판정입니다.',
+  },
+  challenge: {
+    label: '추가 확인 필요',
+    note: '추가 인증 또는 확인이 필요합니다. 이 앱이 확인 절차를 대신 수행하지 않습니다.',
+  },
+  unknown: {
+    label: '확인 불가',
+    note: '판정을 확인할 수 없습니다. 접근이 허용되지 않은 상태로 다루세요.',
+  },
+};
+
+// 받은 값을 화면에 쓸 짧은 글자로 바꾼다. 길거나 문자열이 아니면 확인 불가로 둔다.
+function shortText(value, fallback) {
+  if (typeof value !== 'string' || value.trim() === '') return fallback;
+  return value.length > 80 ? `${value.slice(0, 80)}…` : value;
+}
+
+function decisionRow(name, value) {
+  const item = node('div', null, 'decision-row');
+  item.append(node('strong', `${name}: `), node('span', value));
+  return item;
+}
+
+// 업무 앱 한 개에 대한 접근 판정. idle / loading / ok / error 를 구분하고 모든 값은 textContent 로만 넣는다.
+function renderDecision(input) {
+  const resource = input && typeof input === 'object' ? input : {};
+  const root = node('div', null, 'decision-view');
+  const appId = typeof resource.appId === 'string' && resource.appId !== '' ? resource.appId : null;
+
+  if (resource.status === 'idle') {
+    root.append(node('p', '앱을 골라 접속을 요청하세요', 'decision-idle'));
+  } else if (resource.status === 'loading') {
+    root.append(node('p', '판정 확인 중', 'decision-loading'));
+    if (appId) root.append(decisionRow('업무 앱', appId));
+  } else if (resource.status === 'error') {
+    const message = resource.error && typeof resource.error.message === 'string' && resource.error.message !== ''
+      ? resource.error.message : '확인 불가';
+    root.append(node('p', `요청 실패: ${message}`, 'decision-error'));
+    root.append(node('p', '이것은 접근 거부 판정이 아닙니다. 요청이 서버에 닿지 않았거나 응답을 확인하지 못한 것입니다.', 'decision-note'));
+    if (appId) root.append(decisionRow('업무 앱', appId));
+  } else if (resource.status === 'ok') {
+    const data = resource.data && typeof resource.data === 'object' ? resource.data : {};
+    const code = typeof data.decision === 'string' ? data.decision : '';
+    const known = Object.hasOwn(DECISIONS, code);
+    const info = known ? DECISIONS[code] : DECISIONS.unknown;
+    const shownCode = known ? code : 'unknown';
+    root.append(node('p', `${info.label}(${shownCode})`, `decision-result decision-${shownCode}`));
+    root.append(node('p', info.note, 'decision-note'));
+    if (!known) root.append(decisionRow('받은 값', shortText(code, '없음')));
+    root.append(decisionRow('업무 앱', shortText(data.appId, appId || '확인 불가')));
+    root.append(decisionRow('판정 이유', shortText(data.reason, '이유 정보 없음')));
+    root.append(decisionRow('판정 시각', shortText(data.checkedAt, '시각 확인 불가')));
+  } else {
+    // 계약에 없는 상태는 허용으로 보이지 않게 확인 불가로 표시한다.
+    root.append(node('p', `${DECISIONS.unknown.label}(unknown)`, 'decision-result decision-unknown'));
+    root.append(node('p', DECISIONS.unknown.note, 'decision-note'));
+  }
+
+  if (resource.status !== 'idle' || typeof resource.mode === 'string') {
+    const notice = modeNotice(resource);
+    if (notice) root.append(notice);
+  }
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity,
-    renderDecision() { return '학생 구현 대기: 서버의 판정과 이유를 연결하세요.'; },
+    renderDecision,
     renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
