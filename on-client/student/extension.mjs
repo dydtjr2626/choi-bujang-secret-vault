@@ -682,30 +682,140 @@ function renderAiConnection(input) {
   return root;
 }
 
-// 사건 설명의 기초 표시. 성공일 때만 data-student-explanation-event 를 붙인다.
+// ---- 18단계: 근거에 연결된 AI 사건 설명 ----
+
+// 실패 코드별로 "왜 이 설명을 쓸 수 없는지"를 덧붙인다. 모르는 코드는 aiErrorInfo의 안내를 쓴다.
+const EXPLANATION_FAILURE_REASON = {
+  ON_AI_INVALID_INPUT: '근거 부족: 사건의 근거·규칙을 확인할 수 없어 설명을 만들지 않았습니다.',
+  ON_AI_INVALID_OUTPUT: '근거가 맞지 않음: AI 응답의 근거·조치·형식이 맞지 않아 쓸 수 없습니다. 이미 실행했다고 답한 설명도 쓸 수 없습니다.',
+};
+
+function explanationFailure(error) {
+  const code = error && typeof error.code === 'string' && !SECRET_LIKE.test(error.code) && error.code.length <= 60 ? error.code : '';
+  const box = node('div', null, 'explanation-failure');
+  box.append(node('p', 'AI 설명 실패', 'status-error'));
+  box.append(row('오류 코드(code)', code || '확인 불가'));
+  box.append(row('메시지(message)', safeMessage(error && error.message)));
+  box.append(node('p', Object.hasOwn(EXPLANATION_FAILURE_REASON, code) ? EXPLANATION_FAILURE_REASON[code] : aiErrorInfo(code).guide, 'decision-note'));
+  box.append(node('p', '기록은 그대로입니다. AI 설명 실패는 접속 기록과 업무 앱 판정에 영향을 주지 않습니다.', 'decision-note'));
+  return box;
+}
+
+// 근거가 현재 기록과 맞지 않을 때. 내용을 지어내거나 일부만 보여 주지 않고 쓸 수 없다고만 알린다.
+function explanationRejected(reason) {
+  const box = node('div', null, 'explanation-rejected');
+  box.append(node('p', '이 AI 설명은 쓸 수 없습니다', 'status-error'));
+  box.append(node('p', `까닭: ${reason}`));
+  box.append(node('p', '기록은 그대로입니다. 설명 내용은 표시하지 않습니다.', 'decision-note'));
+  return box;
+}
+
+function unknownStateList(state) {
+  const names = [['access', '접속'], ['session', '세션'], ['device', '기기']];
+  const known = {
+    access: (v) => Object.hasOwn(ACCESS_STATE_LABEL, v) && v !== 'unknown',
+    session: (v) => Object.hasOwn(SESSION_STATUS, v) && v !== 'unknown',
+    device: (v) => Object.hasOwn(DEVICE_STATUS, v) && v !== 'unknown',
+  };
+  const lines = [];
+  for (const [key, label] of names) {
+    const value = state[key];
+    if (!known[key](value)) lines.push(`${label}: 확인 불가(${value === 'unknown' ? 'unknown' : shortText(value, 'unknown')})`);
+  }
+  return lines;
+}
+
+function explanationBody(event, data) {
+  const body = node('div', null, 'explanation-body');
+  body.append(row('사건 ID', event.id));
+  body.append(node('h4', 'AI 설명(참고용)'));
+  body.append(node('p', data.summary));
+
+  body.append(node('h5', '인용한 근거'));
+  const evidenceById = new Map(listOf(event.evidence).map((e) => [e && e.id, e]));
+  const ul = node('ul');
+  for (const id of data.evidenceIds) ul.append(node('li', `${id} — ${text(evidenceById.get(id) && evidenceById.get(id).text)}`));
+  body.append(ul);
+
+  body.append(node('h5', '규칙'));
+  const rules = listOf(event.rules);
+  if (rules.length === 0) body.append(node('p', '규칙 없음'));
+  else {
+    const rl = node('ul');
+    for (const rule of rules) rl.append(node('li', `${text(rule && rule.id)} — ${text(rule && rule.text)}`));
+    body.append(rl);
+  }
+
+  const state = event.state && typeof event.state === 'object' ? event.state : {};
+  body.append(node('h5', '현재 상태'));
+  body.append(row('접속(state.access)', accessStateText(state.access), state.access !== 'allowed'));
+  body.append(row('세션(state.session)', sessionStateText(state.session), !SESSION_OK.has(state.session)));
+  body.append(row('기기(state.device)', deviceStateText(state.device), !DEVICE_OK.has(state.device)));
+  body.append(node('h5', '확인할 수 없는 상태'));
+  const unknown = unknownStateList(state);
+  if (unknown.length === 0) body.append(node('p', '없음'));
+  else {
+    const ul2 = node('ul');
+    for (const line of unknown) ul2.append(node('li', line, 'identity-warning'));
+    body.append(ul2);
+    body.append(node('p', '확인할 수 없는 상태는 안전하거나 정상이라는 뜻이 아닙니다.', 'decision-note'));
+  }
+
+  body.append(node('h5', 'AI 제안'));
+  const proposals = Array.isArray(data.proposals) ? data.proposals : [];
+  if (proposals.length === 0) {
+    body.append(node('p', listOf(event.supportedActions).length === 0
+      ? '연동 시스템이 지원하는 조치가 없어 제안이 없습니다(정상).'
+      : 'AI가 제안한 조치가 없습니다.'));
+  } else {
+    const pl = node('ul');
+    for (const p of proposals) {
+      const item = p && typeof p === 'object' ? p : {};
+      pl.append(node('li', `조치(action): ${text(item.action)} · 이유(reason): ${text(item.reason)} · 사람 확인이 필요하며 실행되지 않았습니다`));
+    }
+    body.append(pl);
+  }
+  body.append(node('p', 'AI 설명은 참고 정보입니다. 설명과 제안만으로 보안 조치가 실행되지 않습니다.', 'decision-note'));
+  return body;
+}
+
+// 호출마다 새로 그리므로 다른 기록을 고르거나 다시 불러오면 이전 설명과 성공 표식이 남지 않는다.
+// 성공 표식(data-student-explanation-event)은 근거가 현재 기록과 맞는 성공한 설명에만 붙인다.
 function renderExplanation(input) {
   const resource = input && typeof input === 'object' ? input : {};
   const event = resource.event && typeof resource.event === 'object' ? resource.event : null;
   const explanation = resource.explanation && typeof resource.explanation === 'object' ? resource.explanation : {};
   const root = node('div', null, 'explanation-view');
   const eventId = event && typeof event.id === 'string' && event.id !== '' ? event.id : null;
-  const summary = explanation.data && typeof explanation.data.summary === 'string' ? explanation.data.summary : null;
 
-  if (explanation.status === 'ok' && eventId !== null && summary !== null) {
-    root.setAttribute('data-student-explanation-event', eventId);
-    root.append(row('사건 ID', eventId));
-    root.append(row('AI 설명 요약(summary)', summary));
+  if (explanation.status === 'error') {
+    // 기록을 고르지 않았더라도 실패 이유를 먼저 보여 준다.
+    root.append(explanationFailure(explanation.error));
+  } else if (eventId === null) {
+    root.append(node('p', '보안 기록에서 기록을 먼저 고르세요', 'status-empty'));
   } else if (explanation.status === 'loading') {
-    root.append(node('p', 'AI 사건 설명 요청 중', 'status-loading'));
-  } else if (explanation.status === 'error') {
-    root.append(node('p', 'AI 설명 실패', 'status-error'));
-    root.append(row('오류 코드(code)', explanation.error && typeof explanation.error.code === 'string' && !SECRET_LIKE.test(explanation.error.code) ? explanation.error.code : '확인 불가'));
-    root.append(row('메시지(message)', safeMessage(explanation.error && explanation.error.message)));
-    root.append(node('p', '기록은 그대로입니다. AI 설명 실패는 접속 기록을 바꾸지 않습니다.', 'decision-note'));
+    root.append(row('사건 ID', eventId));
+    root.append(node('p', 'AI 설명 요청 중', 'status-loading'));
   } else if (explanation.status === 'ok') {
-    root.append(node('p', '확인 불가: AI 설명의 사건 또는 요약을 확인할 수 없습니다', 'status-error'));
+    const data = explanation.data && typeof explanation.data === 'object' ? explanation.data : null;
+    const ids = data && Array.isArray(data.evidenceIds) ? data.evidenceIds : null;
+    const known = new Set(listOf(event.evidence).map((e) => e && e.id));
+    if (data === null || typeof data.summary !== 'string' || data.summary === '') {
+      root.append(explanationRejected('설명 요약을 확인할 수 없습니다.'));
+    } else if (ids === null || ids.length === 0) {
+      root.append(explanationRejected('근거 부족: 설명이 인용한 근거가 없습니다.'));
+    } else if (!ids.every((id) => typeof id === 'string' && known.has(id))) {
+      root.append(explanationRejected('근거가 맞지 않음: 설명이 인용한 근거 ID가 선택한 기록의 근거에 없습니다.'));
+    } else if (data.executed !== false || data.requiresHumanConfirmation !== true) {
+      root.append(explanationRejected('이미 실행했다고 답했거나 사람 확인 표시가 없는 설명입니다.'));
+    } else {
+      root.setAttribute('data-student-explanation-event', eventId);
+      root.append(explanationBody(event, data));
+      if (typeof resource.checkedAt === 'string' && resource.checkedAt !== '') root.append(row('설명 확인 시각', shortText(resource.checkedAt, '시각 확인 불가')));
+    }
   } else {
-    root.append(node('p', '사건 설명 전입니다. 보안 기록에서 기록을 골라 AI 설명을 직접 요청하세요.', 'status-empty'));
+    root.append(row('사건 ID', eventId));
+    root.append(node('p', '이 기록의 AI 설명은 아직 요청하지 않았습니다. 보안 기록에서 AI 설명을 직접 요청하세요.', 'status-empty'));
   }
   const notice = typeof explanation.mode === 'string' ? modeNotice(explanation) : null;
   if (notice) root.append(notice);

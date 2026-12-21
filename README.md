@@ -438,3 +438,12 @@ delete from public.app_sessions where device_id = '<16자리>';
 - `renderExplanation`: 성공이면 바깥 요소에 `data-student-explanation-event`(event.id)를 붙이고 사건 ID와 `explanation.data.summary`를 보여 줍니다. 실패면 code·message와 "기록은 그대로입니다"를 보여 주며 속성은 붙이지 않습니다.
 - 확인한 것: `node --check`, 실제 앱(`--demo`)에서 점검 전 → 「현재 API 연결 점검」(권한 준비 중, 학생 잘못이 아님으로 표시) → 점검 중 취소("취소됨", 늦은 응답 없음) → 「AI 설명 요청」(실패 화면, 속성 없음), 모의 입력(test·verified·오류 코드별 안내·알 수 없는 코드·열쇠 문자열이 섞인 메시지와 코드·성공/실패/idle 설명).
 - 확인하지 못한 것: 계정 연결과 AI 앱 승인 절차를 끝까지 진행한 실제 연결(운영 측 권한 발급이 필요하고 비밀번호·승인은 사용자가 직접 해야 함), 연결 성공(verified) 응답의 실제 화면, 실제 사건 설명 성공 화면.
+
+### 18단계 · 근거에 연결된 AI 사건 설명
+
+- `on-client/student/extension.mjs`의 `renderExplanation`을 완성했습니다. 앞 단계 함수는 그대로입니다.
+- error면 기록(event)이 없어도 안전한 code·message와 실패 이유(근거 부족, 근거가 맞지 않음 등)를 먼저 보여 주고 "기록은 그대로입니다"를 적습니다. 오류 없이 event만 없으면 "보안 기록에서 기록을 먼저 고르세요", loading은 "AI 설명 요청 중"입니다.
+- 성공한 설명에만 `data-student-explanation-event`를 붙입니다. 붙이기 전에 `evidenceIds`가 비어 있지 않고 모두 현재 기록의 `event.evidence` id에 있는지, `executed:false`와 `requiresHumanConfirmation:true`인지 직접 대조합니다. 맞지 않으면(다른 기록의 근거, 없는 근거 ID, 이미 실행했다는 답) 설명 내용을 지어내거나 일부만 보여 주지 않고 "쓸 수 없다"와 까닭만 보여 주며 표식도 붙이지 않습니다.
+- 성공 화면: 사건 ID, "AI 설명(참고용)"과 요약, 인용한 근거 "ID — 근거 글", 규칙 "ID — 글", 현재 상태 세 값, 확인할 수 없는 상태 목록(접속·세션·기기별 "확인 불가(unknown)", 없으면 "없음"), 제안(없으면 지원 조치가 없어서인지 AI가 제안하지 않아서인지, 있으면 action·reason과 "사람 확인이 필요하며 실행되지 않았습니다"). 실행 버튼은 만들지 않았습니다. 모든 값은 `textContent`로만 넣고, 호출마다 새로 그려 다른 기록 선택·새로고침·실패 때 이전 설명과 표식이 남지 않습니다.
+- 확인한 것: `node --check`, 실제 앱(`--demo`)에서 기록 고르기 전 안내 → 「AI 설명 요청」 실패 화면(표식 없음) → 13~17단계 칸 회귀 없음 → 업무 앱 판정이 AI 실패와 무관하게 동작, 모의 입력(성공 두 기록, 다른 기록의 근거, 없는 근거 ID, 근거 없음, executed:true, 사람 확인 없음, 제안 있음·없음, event 없음+error, 열쇠 문자열이 섞인 메시지).
+- 확인하지 못한 것: 실제 AI가 성공적으로 답한 화면(운영 측 앱 권한이 준비되지 않아 설명 요청이 `ON_AI_PROVISIONING_PENDING`으로 실패합니다). 포털 안내대로 확인을 위해 유료 요청을 반복하지 않았습니다.
