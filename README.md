@@ -410,3 +410,12 @@ delete from public.app_sessions where device_id = '<16자리>';
 - 네 값 밖의 값, 값 없음, 계약에 없는 상태는 모두 확인 불가(unknown)로 처리하고 받은 값을 글자로만 덧붙입니다. error는 "요청 실패: 서버 message"와 "접근 거부 판정이 아닙니다" 안내를 보여 줍니다.
 - 확인한 것: `npm run check`, `--demo` 실행에서 세 앱(허용·거부·추가 확인)을 눌러 학생 칸 표시 확인, 모의 입력(unknown·대문자 값·HTML 문자열·값 없음·error·loading·idle) 점검.
 - 확인하지 않은 것: 실제 서버 연결, 키보드로만 앱을 선택하는 조작.
+
+### 15단계 · 접속 기록과 XDR 경보
+
+- `on-client/student/extension.mjs`의 `renderEvents`만 추가했습니다. `renderIdentity`·`renderDecision`과 다른 함수는 그대로입니다.
+- 받은 배열을 복사해 `at` 기준 최신순으로 정렬합니다(원본은 바꾸지 않고, 시각을 읽을 수 없는 기록은 맨 뒤). 행마다 `data-student-event-id`, 사건 ID·시각(한국 시각과 원본)·종류(접속/XDR 경보)·앱·요약을 글자로 적습니다. 앱이 없으면 "앱을 확인할 수 없음"입니다.
+- 필터 세 개(기록 종류·업무 앱·접속 상태)는 전체=`all`, 나머지는 받은 원래 값이며 받은 배열 안에서만 거릅니다. "<id> 상세" 버튼은 `data-student-event-detail` 영역에 근거·규칙·access/session/device 세 상태(한국어 설명과 원래 값, 확인 불가는 "확인 불가(unknown)")를 따로 보여 줍니다. 조치 버튼은 만들지 않았습니다.
+- 빈 배열은 "표시할 기록이 없습니다", 실패는 "기록을 불러오지 못했습니다: message"(CONTRACT_MISMATCH는 "확인 불가")로 서로 다르게 보입니다. 호출마다 새 요소·새 필터·새 선택 상태를 만들어 새 자료가 오면 이전 목록과 상세가 남지 않습니다. 모든 값은 `textContent`로만 넣습니다.
+- 확인한 것: `npm run check`, `--demo` 실행에서 목록·필터·상세, 모의 입력(여러 건·정렬·필터 조합·빈 배열·error·CONTRACT_MISMATCH·loading·HTML 문자열·앱 없음·잘못된 시각).
+- 확인하지 않은 것: 실제 서버 연결, 키보드만으로 필터·상세를 조작하는 확인.
