@@ -467,3 +467,10 @@ delete from public.app_sessions where device_id = '<16자리>';
 - lockfileVersion·lockfileHash·checkedAt은 전달된 경우에만 보여 줍니다. 패키지 행은 name, 설치된 정확한 version(`^1.2.0` 같은 범위는 설치 버전으로 표시하지 않고 속성도 붙이지 않음), status, source, checkedAt과 취약점 id·modified를 보여 주고 `data-student-package-name`·`data-student-package-version`을 붙입니다. unverifiable인데 취약점이 있으면 "일부 확인 · 전체 조회 확인 불가"로 표시하고 받은 ID를 지우지 않습니다. none_found는 "조회 범위와 조회 시점에서 알려진 항목이 없다는 뜻이며 안전 보장이 아님"으로 설명합니다.
 - 확인한 것: `node --check`, 실제 앱(`--demo`)에서 조회 전 → 조회(not_configured, 패키지 표 없음, 제공 화면과 같은 결과), 모의 입력으로 idle/loading/error/각 data.status/알려진 취약점/부분 결과 ID 유지/버전 범위/해시 교체/HTML 문자열/이전 표 제거.
 - 확인하지 못한 것: 실제 package-lock.json과 화면 버전을 한두 개 대조하는 일, 실제 OSV 조회 성공·부분 실패 화면(조회 대상 프로젝트와 허용 패키지는 운영자가 준비하며, 이 환경은 not_configured입니다). 취약점을 만들기 위해 의존성을 낮추지 않았습니다.
+
+## 6차 방어전 · 21단계 (학생용 실행 설명서와 시스템 구성도)
+
+- 새 문서 `docs/STUDENT_RUNBOOK.md`를 작성했습니다. 제공 문서와 코드는 고치지 않았고 `on-client` 코드는 바뀐 것이 없습니다.
+- 내용: 필요 프로그램과 이 PC에서 확인한 버전, 폴더 구조, PowerShell을 여는 위치(`on-client`), 실행 명령(`node src/server.mjs --demo`, 기본 실행, 실행 도구), 브라우저 주소, 정상 시작 신호, 종료·재실행, 화면 위치와 버튼 이름, 글로 쓴 구성도(Mermaid·ASCII·표), 구현 함수·제공 코드 경계·확인한 기능 표, 오류별 확인 순서, 미확인 목록.
+- 실제로 실행해 확인한 것: `npm run check`, `node src/server.mjs --demo`(시작 신호·HTTP 200·종료), 기본 실행의 시작 신호, 실행 도구가 Node v26.13.0에서 버전 검사로 멈추는 것, `node --test test/` 91개 통과.
+- 확인하지 못한 것은 문서 11절에 적었습니다(실제 서버·AI 연결, 조치 집행, 실제 OSV 조회, Node 22~24 실행, 새 PC에서 처음부터 따라 해 보기).
