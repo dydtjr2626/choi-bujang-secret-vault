@@ -397,6 +397,10 @@ function eventsView(events) {
       button.addEventListener('click', () => {
         view.selected = view.selected === event.id ? null : event.id;
         draw();
+        // 목록을 다시 그리면 눌렀던 버튼도 새로 만들어지므로, 키보드 사용자가 자리를 잃지 않게 같은 버튼으로 포커스를 돌려 준다.
+        for (const candidate of listBox.querySelectorAll('button')) {
+          if (candidate.getAttribute('aria-label') === `${event.id} 상세`) candidate.focus();
+        }
       });
       li.append(button);
       if (view.selected === event.id) li.append(detailView(event));
