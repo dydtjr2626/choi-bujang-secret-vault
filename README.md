@@ -458,3 +458,12 @@ delete from public.app_sessions where device_id = '<16자리>';
 - 호출마다 새로 그려 새 입력이 오면 이전 대상·요청·결과가 남지 않습니다. `data-student-action-event`(event.id)와 `data-student-action-request`(receipt.requestId)는 둘 다 있고 현재 사건과 맞는 상태에만 붙입니다(idle·error·불일치에는 붙이지 않음).
 - 확인한 것: `node --check`, 실제 앱(`--demo`)에서 기록에 지원 조치가 없을 때 「조치 준비」 버튼이 없고 "지원하는 조치가 없는 기록에는 버튼이 나오지 않는 것이 정상" 안내가 보이는 것(집행 버튼은 비활성), 모의 입력으로 모든 상태·효과 확인 조건·사건/조치 불일치·열쇠 문자열·새 입력 교체.
 - 확인하지 못한 것: 실제 연동 시스템에 조치를 준비·집행·재조회한 결과(집행기 연결이 아직 없고, 시험 삼아 집행을 요청하지 않았습니다). 실제 학생 계정의 조치 처리 결과는 기다림(UNV)입니다.
+
+## 5차 방어전 · 20단계 (설치 패키지 버전과 알려진 취약점 조회 결과)
+
+- `on-client/student/extension.mjs`의 `renderVulnerabilities`를 구현했습니다. 앞 단계 함수는 그대로입니다. 패키지·의존성·설정은 바꾸지 않았습니다.
+- idle "조회 전", loading "조회 중", error "조회 실패"(code·message, 취약점이 없다는 뜻이 아님, 이전 결과는 현재 결과가 아님), ok를 구분합니다. 호출마다 새로 그리므로 조회 중·오류·다시 조회 때 이전 표가 남지 않고, 자동 재조회는 없습니다(다시 조회는 제공 화면 버튼).
+- ok의 `data.status`는 complete / partial / not_checked / not_configured / unverifiable을 원래 값과 한국어 설명으로 보여 주고, 모두 "취약점이 없다는 뜻이 아님"을 함께 적습니다(complete는 안전 보장이 아니라고 적음). 모르는 값은 "확인 불가".
+- lockfileVersion·lockfileHash·checkedAt은 전달된 경우에만 보여 줍니다. 패키지 행은 name, 설치된 정확한 version(`^1.2.0` 같은 범위는 설치 버전으로 표시하지 않고 속성도 붙이지 않음), status, source, checkedAt과 취약점 id·modified를 보여 주고 `data-student-package-name`·`data-student-package-version`을 붙입니다. unverifiable인데 취약점이 있으면 "일부 확인 · 전체 조회 확인 불가"로 표시하고 받은 ID를 지우지 않습니다. none_found는 "조회 범위와 조회 시점에서 알려진 항목이 없다는 뜻이며 안전 보장이 아님"으로 설명합니다.
+- 확인한 것: `node --check`, 실제 앱(`--demo`)에서 조회 전 → 조회(not_configured, 패키지 표 없음, 제공 화면과 같은 결과), 모의 입력으로 idle/loading/error/각 data.status/알려진 취약점/부분 결과 ID 유지/버전 범위/해시 교체/HTML 문자열/이전 표 제거.
+- 확인하지 못한 것: 실제 package-lock.json과 화면 버전을 한두 개 대조하는 일, 실제 OSV 조회 성공·부분 실패 화면(조회 대상 프로젝트와 허용 패키지는 운영자가 준비하며, 이 환경은 not_configured입니다). 취약점을 만들기 위해 의존성을 낮추지 않았습니다.

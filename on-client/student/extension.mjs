@@ -938,13 +938,114 @@ function renderAction(input) {
   return root;
 }
 
+// ---- 20단계: 설치 패키지 버전과 알려진 취약점 조회 결과 ----
+
+const SCAN_STATUS = {
+  complete: '모두 조회(complete)',
+  partial: '일부 조회 실패(partial)',
+  not_checked: '아직 조회 안 함(not_checked)',
+  not_configured: '조회 준비 미완료(not_configured)',
+  unverifiable: 'lock 파일 확인 불가(unverifiable)',
+};
+const SCAN_NOTE = {
+  complete: '허용된 패키지를 모두 조회했습니다. 조회 결과가 없다는 사실만으로 안전하다고 보장할 수 없습니다.',
+  partial: '일부 패키지는 조회하지 못했습니다. 조회하지 못한 패키지는 취약점이 없다는 뜻이 아닙니다. 이미 받은 취약점 ID는 그대로 보여 줍니다.',
+  not_checked: '승인된 공개 조회 대상이 없어 조회하지 않았습니다. 취약점이 없다는 뜻이 아닙니다.',
+  not_configured: '조회 대상 프로젝트 설정이 필요합니다. 설정은 운영자가 준비하며 학생이 바꾸지 않습니다. 취약점이 없다는 뜻이 아닙니다.',
+  unverifiable: 'package-lock.json을 확인할 수 없어 설치 버전을 알 수 없습니다. 취약점이 없다는 뜻이 아닙니다.',
+};
+const PACKAGE_STATUS = {
+  known_vulnerabilities: ['알려진 항목 있음(known_vulnerabilities)', true],
+  none_found: ['알려진 항목 없음(none_found) · 조회 범위와 조회 시점에서 알려진 항목이 없다는 뜻이며 안전 보장이 아닙니다', false],
+  unverifiable: ['조회 확인 불가(unverifiable)', true],
+};
+
+function exactVersion(value) {
+  // 범위(^1.2.0, ~1, >=1, *, latest 등)는 설치 버전이 아니므로 표시하지 않는다.
+  return typeof value === 'string' && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(value) ? value : null;
+}
+
+function packageRow(pkg) {
+  const item = pkg && typeof pkg === 'object' ? pkg : {};
+  const name = typeof item.name === 'string' && item.name !== '' && item.name.length <= 214 ? item.name : null;
+  const version = exactVersion(item.version);
+  const known = Object.hasOwn(PACKAGE_STATUS, item.status) ? item.status : null;
+  const vulns = Array.isArray(item.vulnerabilities) ? item.vulnerabilities : [];
+  const box = node('li', null, 'package-row');
+  if (name !== null) box.setAttribute('data-student-package-name', name);
+  if (name !== null && version !== null) box.setAttribute('data-student-package-version', version);
+  box.append(node('p', `패키지(name): ${name || '확인 불가'}`));
+  box.append(row('설치 버전(version)', version || '확인 불가', version === null));
+
+  let label;
+  let warn = false;
+  if (known === null) { label = '조회 확인 불가'; warn = true; }
+  else if (known === 'unverifiable' && vulns.length > 0) { label = '일부 확인 · 전체 조회 확인 불가(unverifiable)'; warn = true; }
+  else [label, warn] = PACKAGE_STATUS[known];
+  box.append(row('상태(status)', label, warn));
+  box.append(row('출처(source)', shortText(item.source, '확인 불가')));
+  box.append(row('조회 시각(checkedAt)', shortText(item.checkedAt, '확인 불가')));
+
+  if (vulns.length > 0) {
+    const ul = node('ul');
+    for (const v of vulns) {
+      const vv = v && typeof v === 'object' ? v : {};
+      ul.append(node('li', `${shortText(vv.id, '확인 불가')} · 수정 시각(modified): ${shortText(vv.modified, '확인 불가')}`, 'identity-warning'));
+    }
+    box.append(node('p', `취약점 ${vulns.length}건`));
+    box.append(ul);
+  }
+  return box;
+}
+
+// 호출마다 새로 그리므로 조회 중·오류·다시 조회 때 이전 표가 현재 결과처럼 남지 않는다.
+function renderVulnerabilities(input) {
+  const resource = input && typeof input === 'object' ? input : {};
+  const root = node('div', null, 'vulnerabilities-view');
+
+  if (resource.status === 'idle') {
+    root.append(node('p', '조회 전', 'status-empty'));
+    root.append(node('p', '설치 패키지 조회는 제공 화면의 「설치 패키지 조회」 버튼을 직접 눌러야 시작됩니다.', 'decision-note'));
+  } else if (resource.status === 'loading') {
+    root.append(node('p', '조회 중', 'status-loading'));
+    root.append(node('p', '취소한 뒤 늦게 온 응답은 현재 결과가 아닙니다. 이전 표는 현재 결과가 아니므로 보여 주지 않습니다.', 'decision-note'));
+  } else if (resource.status === 'error') {
+    const err = resource.error && typeof resource.error === 'object' ? resource.error : {};
+    const code = typeof err.code === 'string' && !SECRET_LIKE.test(err.code) && err.code.length <= 60 ? err.code : '';
+    root.append(node('p', '조회 실패', 'status-error'));
+    if (code) root.append(row('오류 코드(code)', code));
+    root.append(row('메시지(message)', safeMessage(err.message)));
+    root.append(node('p', '조회 실패는 취약점이 없다는 뜻이 아닙니다. 이전 결과는 현재 결과가 아닙니다. 다시 조회는 「설치 패키지 조회」 버튼을 직접 눌러야 하며 자동으로 다시 조회하지 않습니다.', 'decision-note'));
+  } else if (resource.status === 'ok' && resource.data && typeof resource.data === 'object' && Object.hasOwn(SCAN_STATUS, resource.data.status)) {
+    const data = resource.data;
+    root.append(row('전체 조회 상태(data.status)', SCAN_STATUS[data.status], data.status !== 'complete'));
+    root.append(node('p', SCAN_NOTE[data.status], 'decision-note'));
+    if (typeof data.lockfileVersion === 'number' || typeof data.lockfileVersion === 'string') root.append(row('lockfileVersion', String(data.lockfileVersion)));
+    if (typeof data.lockfileHash === 'string' && data.lockfileHash !== '') root.append(row('lockfileHash', shortText(data.lockfileHash, '확인 불가')));
+    if (typeof data.checkedAt === 'string' && data.checkedAt !== '') root.append(row('조회 시각(checkedAt)', shortText(data.checkedAt, '확인 불가')));
+    const packages = Array.isArray(data.packages) ? data.packages : [];
+    if (packages.length === 0) {
+      root.append(node('p', '표시할 패키지 결과가 없습니다. 조회하지 않았거나 확인할 수 없는 상태이며 취약점이 없다는 뜻이 아닙니다.', 'status-empty'));
+    } else {
+      const ul = node('ul', null, 'package-list');
+      for (const pkg of packages) ul.append(packageRow(pkg));
+      root.append(ul);
+    }
+    root.append(node('p', 'OSV는 알려진 취약점 데이터베이스입니다. 조회 결과가 없다는 사실만으로 패키지나 앱 전체가 안전하다고 보장할 수 없습니다.', 'decision-note'));
+  } else {
+    root.append(node('p', '확인 불가: 패키지 조회 상태를 확인할 수 없습니다', 'status-unknown'));
+    root.append(node('p', '취약점이 없다는 뜻이 아닙니다.', 'decision-note'));
+  }
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity,
     renderDecision,
     renderEvents,
     renderStatus,
-    renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
+    renderVulnerabilities,
     renderAiConnection,
     renderExplanation,
     renderAction,
